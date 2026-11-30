@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight, ArrowUpRight, Bot, CalendarDays, CheckCircle2, ChevronRight,
-  CircleDollarSign, Clock3, CloudSun, Command, Flame, FolderOpen, GraduationCap,
+  CircleDollarSign, Clock3, CloudSun, Command, Flame, GraduationCap,
   Heart, Laptop, MoreHorizontal, Plus, Send, Target, Trophy, WalletCards,
 } from 'lucide-react'
 import { DonutRing } from '../components/DonutRing'
@@ -247,7 +247,6 @@ export function Dashboard() {
                 ].map(([label, href]) => (
                   <a key={label} href={href} target="_blank" rel="noreferrer" className="chip"><ArrowUpRight size={13} />{label}</a>
                 ))}
-                <Link className="chip" to="/files"><FolderOpen size={13} />Files</Link>
                 <Link className="chip" to="/health"><Heart size={13} />Health</Link>
                 <Link className="chip" to="/settings"><Command size={13} />Settings</Link>
                 <Link className="chip" to="/goals"><Target size={13} />Goals</Link>

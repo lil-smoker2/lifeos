@@ -127,42 +127,6 @@ export const api = {
       request<ApiHealth>('/health-log', { method: 'PUT', body: JSON.stringify(input) }),
   },
   summary: () => request<ApiSummary>('/summary'),
-  notes: {
-    list: (limit = 50, offset = 0) =>
-      request<ApiNote[]>(`/notes?limit=${limit}&offset=${offset}`),
-    create: (input: NewNote) =>
-      request<ApiNote>('/notes', { method: 'POST', body: JSON.stringify(input) }),
-    update: (id: string, changes: Partial<NewNote & { reviewed: boolean }>) =>
-      request<ApiNote>(`/notes/${id}`, { method: 'PATCH', body: JSON.stringify(changes) }),
-    remove: (id: string) => request<void>(`/notes/${id}`, { method: 'DELETE' }),
-  },
-  documents: {
-    list: () => request<ApiDocument[]>('/documents'),
-    upload: (file: File, tag = 'Uploaded') => {
-      const form = new FormData()
-      form.append('file', file)
-      form.append('tag', tag)
-      return request<ApiDocument>('/documents', { method: 'POST', body: form })
-    },
-    remove: (id: string) => request<void>(`/documents/${id}`, { method: 'DELETE' }),
-    download: async (id: string, name: string) => {
-      const blob = await fetchBlob(`/documents/${id}/download`)
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = name
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      URL.revokeObjectURL(url)
-    },
-    preview: async (id: string) => {
-      const blob = await fetchBlob(`/documents/${id}/preview`)
-      const url = URL.createObjectURL(blob)
-      window.open(url, '_blank', 'noopener,noreferrer')
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    },
-  },
   alerts: {
     list: () => request<ApiAlert[]>('/alerts'),
     update: (id: string, read: boolean) =>
@@ -208,15 +172,6 @@ export const api = {
     regenerateTimetable: () =>
       request<ApiFoodTimetableOut[]>('/budget/timetable/regenerate', { method: 'POST' }),
   },
-}
-
-async function fetchBlob(path: string): Promise<Blob> {
-  const token = getToken()
-  const headers = new Headers()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`/api${path}`, { headers })
-  if (!response.ok) throw new ApiError(response.status, `Request failed (${response.status})`)
-  return response.blob()
 }
 
 export type ApiTask = {
