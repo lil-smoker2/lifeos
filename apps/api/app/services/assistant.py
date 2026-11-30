@@ -102,7 +102,96 @@ def rule_based_answer(prompt: str, snapshot: dict, currency: str = "USD") -> str
     )
 
 
-def provider_answer(prompt: str, snapshot: dict, currency: str = "USD") -> str | None:
+def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None, user=None) -> str | None:
+    if settings.ai_provider == "rules" or not settings.ai_api_key:
+        return None
+
+    import httpx
+
+    open_tasks = ", ".join(task.title for task in snapshot["open_tasks"][:5]) or "none"
+    context = (
+        f"Open tasks: {open_tasks}. Learning progress: {snapshot['learning']}%. "
+        f"Balance: {_money(snapshot['balance'], currency)}. Notes: {len(snapshot['notes'])}."
+    )
+    tools = [
+        {"type": "function", "function": {"name": "create_task", "description": "Create a new task", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "priority": {"type": "string", "enum": ["High", "Medium", "Low"]}, "due": {"type": "string"}}, "required": ["title"]}}},
+        {"type": "function", "function": {"name": "create_transaction", "description": "Record an income, expense, or savings", "parameters": {"type": "object", "properties": {"label": {"type": "string"}, "amount": {"type": "number"}, "type": {"type": "string", "enum": ["income", "expense", "savings"]}}, "required": ["label", "amount", "type"]}}},
+        {"type": "function", "function": {"name": "create_goal", "description": "Create a new goal", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "target": {"type": "number"}, "unit": {"type": "string"}}, "required": ["title", "target"]}}},
+    ]
+    messages = [
+        {"role": "system", "content": f"You are the LifeOS personal assistant. You can read and modify the user's data using the available tools. Use this context: {context}"},
+        {"role": "user", "content": prompt},
+    ]
+    try:
+        response = httpx.post(
+            f"{settings.ai_base_url.rstrip('/')}/chat/completions",
+            headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+            json={
+                "model": settings.ai_model,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "auto",
+                "temperature": 0.3,
+            },
+            timeout=30,
+        )
+        response.raise_for_status()
+        data = response.json()
+        choices = data.get("choices") or []
+        if not choices:
+            return None
+        msg = choices[0]["message"]
+        tool_calls = msg.get("tool_calls") or []
+        if tool_calls and db is not None and user is not None:
+            # Execute tool calls
+            results = []
+            for tc in tool_calls:
+                fn = tc["function"]["name"]
+                import json as _json
+                args = _json.loads(tc["function"].get("arguments", "{}"))
+                if fn == "create_task":
+                    from app.models import Task
+                    t = Task(user_id=user.id, title=args["title"], priority=args.get("priority", "Medium"), due_time=args.get("due", "09:00"))
+                    db.add(t)
+                    db.commit()
+                    results.append(f"Created task: {t.title}")
+                elif fn == "create_transaction":
+                    from app.models import Transaction
+                    tx = Transaction(user_id=user.id, label=args["label"], amount_minor=round(args["amount"] * 100), type=args["type"])
+                    db.add(tx)
+                    db.commit()
+                    results.append(f"Recorded {args['type']}: {args['label']} {args['amount']}")
+                elif fn == "create_goal":
+                    from app.models import Goal
+                    g = Goal(user_id=user.id, title=args["title"], target=args["target"], unit=args.get("unit", ""))
+                    db.add(g)
+                    db.commit()
+                    results.append(f"Created goal: {g.title}")
+            # Ask model to summarize
+            messages.append(msg)
+            for tc, r in zip(tool_calls, results):
+                messages.append({"role": "tool", "tool_call_id": tc["id"], "content": r})
+            response2 = httpx.post(
+                f"{settings.ai_base_url.rstrip('/')}/chat/completions",
+                headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+                json={"model": settings.ai_model, "messages": messages, "temperature": 0.3},
+                timeout=30,
+            )
+            response2.raise_for_status()
+            choices2 = response2.json().get("choices") or []
+            if choices2:
+                return choices2[0]["message"]["content"].strip()
+            return "\n".join(results)
+        if msg.get("content"):
+            return msg["content"].strip()
+    except Exception:
+        return None
+    return None
+
+
+def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD") -> str:
+    snapshot = build_snapshot(db, user)
+    return provider_answer(prompt, snapshot, currency, db=db, user=user) or rule_based_answer(prompt, snapshot, currency)
     if settings.ai_provider == "rules" or not settings.ai_api_key:
         return None
 
