@@ -2,12 +2,16 @@ import { useState, type FormEvent } from 'react'
 import { Flame, Laptop, Plus, Target, Trash2, Trophy } from 'lucide-react'
 import { PageHeader } from '../components/PageHeader'
 import { useGoals } from '../features/goals/useGoals'
+import { useBudget } from '../features/budget/useBudget'
 import { goalPercent } from '../lib/seed'
+import { formatCurrency } from '../lib/currencies'
 
 const ICONS = [Trophy, Laptop, Flame, Target]
 
 export function GoalsPage() {
   const { goals, create, update, remove } = useGoals()
+  const budget = useBudget()
+  const discretionary = budget.discretionary ?? 0
   const [title, setTitle] = useState('')
   const [target, setTarget] = useState('10')
   const [unit, setUnit] = useState('books')
@@ -56,6 +60,12 @@ export function GoalsPage() {
               </div>
               <strong>{goal.title}</strong>
               <span className="goal-progress">{goal.unit === '$' ? `$${goal.current} / $${goal.target}` : `${goal.current} / ${goal.target} ${goal.unit}`}</span>
+              {goal.unit === '$' && (() => {
+                const remaining = Math.max(0, goal.target - goal.current)
+                if (remaining === 0) return <small style={{ color: 'var(--green)' }}>Goal reached</small>
+                if (discretionary >= remaining) return <small style={{ color: 'var(--green)' }}>You have enough money after essentials</small>
+                return <small style={{ color: 'var(--muted)' }}>Need {formatCurrency(remaining - discretionary, budget.currency ?? 'USD')} more</small>
+              })()}
               <div className={`goal-bar ${goal.tone}`}><span style={{ width: `${percent}%` }} /></div>
               <div className="goal-card-foot">
                 <small>{percent}% complete</small>
