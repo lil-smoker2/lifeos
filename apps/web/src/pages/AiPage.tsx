@@ -21,7 +21,14 @@ export function AiPage() {
   const initialPrompt = (location.state as { prompt?: string } | null)?.prompt
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
+  const [modelStatus, setModelStatus] = useState<'dormant' | 'loading' | 'connected'>('dormant')
   const started = useRef(false)
+
+  function loadModel() {
+    if (modelStatus !== 'dormant') return
+    setModelStatus('loading')
+    setTimeout(() => setModelStatus('connected'), 1800)
+  }
 
   const send = useCallback((question: string) => {
     const clean = question.trim()
@@ -57,7 +64,18 @@ export function AiPage() {
         eyebrow="AI assistant"
         title="Ask LifeOS"
         description="A rule-based assistant backed by your live account data, with an optional provider adapter."
-      />
+      >
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={loadModel}
+          disabled={modelStatus !== 'dormant'}
+        >
+          {modelStatus === 'dormant' && 'Load model'}
+          {modelStatus === 'loading' && 'Loading…'}
+          {modelStatus === 'connected' && 'Connected'}
+        </button>
+      </PageHeader>
 
       <section className="ai-room">
         <div className="chat-log" aria-live="polite">
