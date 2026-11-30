@@ -83,6 +83,11 @@ def reset_password(payload: PasswordResetRequest, db: Session = Depends(get_db))
     db.commit()
 
 
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)) -> User:
+    return user
+
+
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
     from app.models import (

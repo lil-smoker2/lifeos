@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import Budget, BudgetItem, FoodTimetable, User
+from app.models import Budget, BudgetItem, FoodTimetable, Transaction, User
 from app.services.seed import ensure_user_seed
 
 router = APIRouter(prefix="/budget", tags=["budget"])
@@ -134,7 +134,15 @@ def get_budget(user: User = Depends(get_current_user), db: Session = Depends(get
     ensure_user_seed(db, user)
     budget = get_or_create_budget(db, user)
     distribution = normalize_distribution(budget.food_pct, budget.rent_pct, budget.savings_pct)
-    wallet = budget.wallet_amount_minor
+    # Wallet is derived from finance transactions so finance and budget stay linked:
+    # income adds, expenses and savings deduct.
+    rows = db.scalars(select(Transaction).where(Transaction.user_id == user.id)).all()
+    income_minor = sum(r.amount_minor for r in rows if r.type == "income")
+    expense_minor = sum(r.amount_minor for r in rows if r.type == "expense")
+    savings_minor = sum(r.amount_minor for r in rows if r.type == "savings")
+    wallet = income_minor - expense_minor - savings_minor
+    # Keep stored wallet in sync for any code that reads it directly.
+    budget.wallet_amount_minor = wallet
     essentials = wallet * (distribution["food"] + distribution["rent"] + distribution["savings"]) // 100
     discretionary = wallet - essentials
     items = list(
