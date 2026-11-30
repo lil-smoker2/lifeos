@@ -201,6 +201,10 @@ export const api = {
     addItem: (input: { name: string; price: number }) =>
       request<ApiBudgetItemOut>('/budget/items', { method: 'POST', body: JSON.stringify(input) }),
     removeItem: (id: string) => request<void>(`/budget/items/${id}`, { method: 'DELETE' }),
+    foodItems: () => request<ApiFoodItemOut[]>('/budget/food-items'),
+    addFoodItem: (input: { name: string; price: number; unit: string; quantity_per_week: number }) =>
+      request<ApiFoodItemOut>('/budget/food-items', { method: 'POST', body: JSON.stringify(input) }),
+    removeFoodItem: (id: string) => request<void>(`/budget/food-items/${id}`, { method: 'DELETE' }),
     regenerateTimetable: () =>
       request<ApiFoodTimetableOut[]>('/budget/timetable/regenerate', { method: 'POST' }),
   },
@@ -317,6 +321,15 @@ export type ApiBudgetItemOut = {
   name: string
   price: number
   affordable: boolean
+}
+
+export type ApiFoodItemOut = {
+  id: string
+  name: string
+  price: number
+  unit: string
+  quantity_per_week: number
+  weekly_cost: number
 }
 
 export type ApiFoodTimetableOut = {

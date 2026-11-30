@@ -21,6 +21,9 @@ export function BudgetPage() {
     setDistribution,
     addItem,
     removeItem,
+    foodItems,
+    addFoodItem,
+    removeFoodItem,
     regenerateTimetable,
   } = useBudget()
 
@@ -33,6 +36,10 @@ export function BudgetPage() {
   const [savings, setSavings] = useState(distribution?.savings ?? 30)
   const [itemName, setItemName] = useState('')
   const [itemPrice, setItemPrice] = useState('')
+  const [foodName, setFoodName] = useState('')
+  const [foodPrice, setFoodPrice] = useState('')
+  const [foodUnit, setFoodUnit] = useState('kg')
+  const [foodQty, setFoodQty] = useState('1')
   const foodMin = 15
 
   const totalPct = food + rent + savings
@@ -47,6 +54,18 @@ export function BudgetPage() {
   function applyDistribution(event: FormEvent) {
     event.preventDefault()
     setDistribution.mutate({ food_pct: food, rent_pct: rent, savings_pct: savings })
+  }
+
+  function addFoodPrice(event: FormEvent) {
+    event.preventDefault()
+    const name = foodName.trim()
+    const price = Number(foodPrice)
+    const qty = Number(foodQty)
+    if (!name || !Number.isFinite(price) || price < 0 || !Number.isFinite(qty) || qty < 0) return
+    addFoodItem.mutate({ name, price, unit: foodUnit, quantity_per_week: qty })
+    setFoodName('')
+    setFoodPrice('')
+    setFoodQty('1')
   }
 
   function addBuyingItem(event: FormEvent) {
@@ -156,6 +175,28 @@ export function BudgetPage() {
             </li>
           ))}
           {itemList.length === 0 && <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>No items yet. Add shoes, a sweater or anything you are saving for.</p>}
+        </ul>
+      </section>
+
+      <section className="card">
+        <header className="card-head"><h2>Food prices & consumption</h2><p>Track what you buy and how much you eat per week. Weekly cost feeds your food budget.</p></header>
+        <form className="inline-form" onSubmit={addFoodPrice} style={{ display: 'flex', gap: '8px', alignItems: 'end', flexWrap: 'wrap' }}>
+          <input value={foodName} onChange={event => setFoodName(event.target.value)} placeholder="Item (e.g. rice)" aria-label="Food name" required />
+          <input value={foodPrice} onChange={event => setFoodPrice(event.target.value)} type="number" min="0" step="0.01" placeholder="Price" aria-label="Food price" required />
+          <input value={foodUnit} onChange={event => setFoodUnit(event.target.value)} placeholder="Unit (kg)" aria-label="Unit" />
+          <input value={foodQty} onChange={event => setFoodQty(event.target.value)} type="number" min="0" step="0.1" placeholder="Qty/week" aria-label="Quantity per week" required />
+          <button className="btn btn-primary" type="submit">Add</button>
+        </form>
+        <ul style={{ marginTop: '10px', listStyle: 'none', padding: 0 }}>
+          {(foodItems ?? []).map(item => (
+            <li key={item.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+              <span>{item.name} — {formatCurrency(item.price, currencyCode)}/{item.unit} × {item.quantity_per_week} = {formatCurrency(item.weekly_cost, currencyCode)}/wk</span>
+              <button className="icon-ghost" type="button" aria-label={`Remove ${item.name}`} onClick={() => removeFoodItem.mutate(item.id)}>
+                <Trash2 size={15} />
+              </button>
+            </li>
+          ))}
+          {(foodItems ?? []).length === 0 && <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>No food prices yet. Add rice, beans, etc.</p>}
         </ul>
       </section>
 

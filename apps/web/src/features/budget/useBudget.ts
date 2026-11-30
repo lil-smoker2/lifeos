@@ -28,6 +28,19 @@ export function useBudget() {
     mutationFn: (id: string) => api.budget.removeItem(id),
     onSuccess: invalidate,
   })
+  const foodItemsQ = useQuery({ queryKey: ['budget-food-items'], queryFn: api.budget.foodItems })
+  const addFoodItem = useMutation({
+    mutationFn: (input: { name: string; price: number; unit: string; quantity_per_week: number }) =>
+      api.budget.addFoodItem(input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['budget-food-items'] })
+      invalidate()
+    },
+  })
+  const removeFoodItem = useMutation({
+    mutationFn: (id: string) => api.budget.removeFoodItem(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['budget-food-items'] }),
+  })
   const regenerateTimetable = useMutation({
     mutationFn: () => api.budget.regenerateTimetable(),
     onSuccess: invalidate,
@@ -43,6 +56,9 @@ export function useBudget() {
     setDistribution,
     addItem,
     removeItem,
+    foodItems: foodItemsQ.data ?? [],
+    addFoodItem,
+    removeFoodItem,
     regenerateTimetable,
   }
 }
