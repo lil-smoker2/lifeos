@@ -84,7 +84,32 @@ class FoodTimetableOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class FoodItemOut(BaseModel):
+    id: str
+    name: str
+    price: float
+    unit: str
+    quantity_per_week: float
+    weekly_cost: float
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class FoodItemCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    price: float = Field(ge=0)
+    unit: str = Field(default="kg", max_length=32)
+    quantity_per_week: float = Field(default=1.0, ge=0)
+
+
 class BudgetSnapshot(BaseModel):
+    wallet: float
+    currency: str
+    distribution: dict[str, int]
+    essentials: float
+    discretionary: float
+    items: list[BudgetItemOut]
+    timetable: list[FoodTimetableOut]
     wallet: float
     currency: str
     distribution: dict[str, int]
@@ -270,3 +295,82 @@ def regenerate_timetable(
     rows = generate_timetable(db, user, int(budget.wallet_amount_minor * distribution["food"] / 100))
     db.commit()
     return [FoodTimetableOut.model_validate(row) for row in rows]
+
+
+@router.get("/food-items", response_model=list[FoodItemOut])
+def list_food_items(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> list:
+    ensure_user_seed(db, user)
+    from app.models import FoodItem
+    return list(db.scalars(select(FoodItem).where(FoodItem.user_id == user.id)).all())
+
+
+@router.post("/food-items", response_model=FoodItemOut, status_code=status.HTTP_201_CREATED)
+def add_food_item(
+    payload: FoodItemCreate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> "FoodItem":
+    ensure_user_seed(db, user)
+    from app.models import FoodItem
+    item = FoodItem(
+        user_id=user.id,
+        name=payload.name.strip(),
+        price_minor=_minor(payload.price),
+        unit=payload.unit.strip() or "kg",
+        quantity_per_week=payload.quantity_per_week,
+    )
+    db.add(item)
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/food-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_food_item(
+    item_id: str,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> None:
+    ensure_user_seed(db, user)
+    from app.models import FoodItem
+    item = db.scalar(select(FoodItem).where(FoodItem.id == item_id, FoodItem.user_id == user.id))
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Food item not found")
+    db.delete(item)
+    db.commit()
+
+
+class TimetableUpdate(BaseModel):
+    meal: str | None = None
+    cost: float | None = Field(default=None, ge=0)
+
+
+@router.patch("/timetable/{entry_id}", response_model=FoodTimetableOut)
+def update_timetable_entry(
+    entry_id: str,
+    payload: TimetableUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> FoodTimetable:
+    ensure_user_seed(db, user)
+    from app.models import FoodTimetable
+    row = db.scalar(select(FoodTimetable).where(FoodTimetable.id == entry_id, FoodTimetable.user_id == user.id))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Timetable entry not found")
+    if payload.meal is not None:
+        row.meal = payload.meal.strip()
+    if payload.cost is not None:
+        row.cost_minor = _minor(payload.cost)
+    db.commit()
+    db.refresh(row)
+    # Reverse-compute food % from total timetable cost vs wallet so the two stay linked.
+    budget = get_or_create_budget(db, user)
+    rows = db.scalars(select(FoodTimetable).where(FoodTimetable.user_id == user.id)).all()
+    total_food_minor = sum(r.cost_minor for r in rows)
+    if budget.wallet_amount_minor > 0:
+        food_pct = round(total_food_minor / budget.wallet_amount_minor * 100)
+        food_pct = max(MIN_FOOD_PCT, min(100, food_pct))
+        budget.food_pct = food_pct
+        budget.updated_at = datetime.now(UTC)
+        db.commit()
+    return row

@@ -212,6 +212,26 @@ class BudgetItem(Base):
         return round(self.price_minor / 100, 2)
 
 
+class FoodItem(Base):
+    __tablename__ = "food_items"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(255))
+    price_minor: Mapped[int] = mapped_column(Integer, default=0)
+    unit: Mapped[str] = mapped_column(String(32), default="kg")
+    quantity_per_week: Mapped[float] = mapped_column(Float, default=1.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    @property
+    def price(self) -> float:
+        return round(self.price_minor / 100, 2)
+
+    @property
+    def weekly_cost(self) -> float:
+        return round(self.price_minor * self.quantity_per_week / 100, 2)
+
+
 class FoodTimetable(Base):
     __tablename__ = "food_timetable"
 
