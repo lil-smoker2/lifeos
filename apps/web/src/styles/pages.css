@@ -275,6 +275,70 @@
   align-items: start;
 }
 
+.calendar-card .card-head {
+  display: none; /* replaced by .calendar-nav */
+}
+
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cal-nav-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  justify-content: center;
+  color: var(--muted);
+}
+
+.cal-nav-title h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-strong);
+}
+
+.cal-nav-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.cal-nav-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.cal-today-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--primary);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  white-space: nowrap;
+}
+
+.cal-today-btn:hover {
+  background: var(--primary);
+  color: #fff;
+}
+
 .calendar-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -291,6 +355,7 @@
   gap: 6px;
 }
 
+/* ── base day cell ── */
 .calendar-day {
   position: relative;
   display: grid;
@@ -298,28 +363,74 @@
   height: 46px;
   border: 1px solid transparent;
   border-radius: 10px;
-  background: var(--surface-2);
-  color: var(--text);
+  background: rgba(20, 98, 234, 0.10);
+  border-color: rgba(20, 98, 234, 0.22);
+  color: #1462ea;
   font-size: 12px;
+  font-weight: 500;
+  /* cycle the hue continuously — each day offset by its number × 0.4s */
+  animation: cal-hue 6s linear infinite;
+  transition: transform 0.12s, box-shadow 0.12s;
 }
 
-.calendar-day:hover {
-  border-color: var(--primary);
+@keyframes cal-hue {
+  0%   { filter: hue-rotate(0deg);   }
+  100% { filter: hue-rotate(360deg); }
+}
+
+[data-theme='dark'] .calendar-day {
+  background: rgba(20, 98, 234, 0.14);
+  border-color: rgba(20, 98, 234, 0.30);
+  color: #60a5fa;
+}
+
+/* hover: lift, no animation change */
+.calendar-day:not(.empty):not(.selected):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 14px rgba(20, 98, 234, 0.30);
+}
+
+/* selected: solid gradient, freeze hue */
+.calendar-day.selected {
+  background: linear-gradient(135deg, #1462ea, #7c3aed);
+  border-color: transparent;
+  color: #fff;
+  animation: none;
+  filter: none;
+  transform: none;
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.40);
+}
+
+.cal-key-hint {
+  margin: 10px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+  text-align: center;
+  letter-spacing: 0.3px;
+}
+
+/* empty cells: no background, no animation */
+.calendar-day.empty {
+  background: transparent;
+  border-color: transparent;
+  animation: none;
+  filter: none;
+}
+
+/* ── today ring ── */
+.calendar-day.today::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 13px;
+  border: 2px solid currentColor;
+  opacity: 0.65;
+  pointer-events: none;
 }
 
 .calendar-day.empty {
   background: transparent;
-}
-
-.calendar-day.today {
-  border-color: rgba(20, 98, 234, 0.45);
-  color: var(--primary);
-  font-weight: 700;
-}
-
-.calendar-day.selected {
-  background: var(--primary);
-  color: #fff;
+  border-color: transparent;
 }
 
 .calendar-day i {
@@ -328,6 +439,108 @@
   font-size: 8px;
   font-style: normal;
   opacity: 0.85;
+}
+
+/* holiday day cell */
+.calendar-day.holiday {
+  border-style: dashed;
+}
+
+.cal-holiday-emoji {
+  font-size: 20px;
+  line-height: 1;
+  display: block;
+}
+
+.cal-day-num {
+  display: block;
+  line-height: 1;
+}
+
+.cal-day-num--small {
+  font-size: 9px;
+  opacity: 0.8;
+  margin-top: 1px;
+}
+
+/* holiday banner in timeline */
+.holiday-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(248,169,85,0.15), rgba(241,106,15,0.10));
+  border: 1px dashed rgba(241,106,15,0.4);
+  margin-bottom: 8px;
+}
+
+.holiday-banner-emoji {
+  font-size: 28px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.holiday-banner strong {
+  display: block;
+  font-size: 13px;
+  color: var(--text-strong);
+}
+
+.holiday-banner span {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-weight: 600;
+}
+
+.emoji-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.emoji-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-strong);
+  font-size: 16px; /* large enough to show emoji clearly */
+}
+
+.emoji-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.emoji-pick {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 16px;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.1s, background 0.1s;
+  line-height: 1;
+}
+
+.emoji-pick:hover {
+  border-color: var(--primary);
+  transform: scale(1.15);
+}
+
+.emoji-pick.active {
+  border-color: var(--primary);
+  background: rgba(20, 98, 234, 0.12);
+  transform: scale(1.1);
 }
 
 .stack-form {
@@ -928,6 +1141,47 @@
   font-size: 11.5px;
   color: var(--muted);
   max-width: 480px;
+}
+
+.ai-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.ai-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.ai-mode-toggle:hover {
+  border-color: var(--primary);
+  background: var(--surface-3);
+}
+
+.ai-mode-toggle.agentic {
+  border-color: var(--primary);
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.15), rgba(124, 58, 237, 0.15));
+  color: var(--primary);
+}
+
+.ai-mode-toggle.agentic:hover {
+  background: linear-gradient(135deg, rgba(67, 56, 202, 0.25), rgba(124, 58, 237, 0.25));
+}
+
+.ai-mode-toggle svg {
+  flex-shrink: 0;
 }
 
 /* ── two-column body ── */

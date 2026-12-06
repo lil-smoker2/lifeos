@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLocation } from 'react-router-dom'
 import {
   Bot, Send, Sparkles, Check, ChefHat,
-  TrendingUp, CheckSquare, GraduationCap, Target, Zap,
+  TrendingUp, CheckSquare, GraduationCap, Target, Zap, Cpu,
 } from 'lucide-react'
 import { uid } from '../lib/useLocalStore'
 import { api, type ApiFoodTimetableOut, type ApiSummary } from '../services/api'
@@ -63,6 +63,7 @@ export function AiPage() {
   const [timetable, setTimetable]     = useState<ApiFoodTimetableOut[]>([])
   const [summary, setSummary]         = useState<ApiSummary | null>(null)
   const [currencyCode, setCurrencyCode] = useState(DEFAULT_CURRENCY)
+  const [mode, setMode]               = useState<'normal' | 'agentic'>('agentic')
 
   const started      = useRef(false)
   const controllerRef = useRef<AbortController | null>(null)
@@ -136,6 +137,7 @@ export function AiPage() {
         delta => setMessages(cur => cur.map(m => (
           m.id === assistantId ? { ...m, text: m.text + delta } : m
         ))),
+        mode,
       )
       if (!ctrl.signal.aborted) {
         setMessages(cur => cur.map(m => (
@@ -158,7 +160,7 @@ export function AiPage() {
         inputRef.current?.focus()
       }
     }
-  }, [sending, historyLoading, currencyCode, refreshData])
+  }, [sending, historyLoading, currencyCode, refreshData, mode])
 
   /* ── initial prompt from router state ── */
   useEffect(() => {
@@ -206,6 +208,18 @@ export function AiPage() {
             <p className="eyebrow">AI assistant</p>
             <h1>Ask LifeOS</h1>
           </div>
+        </div>
+        <div className="ai-header-actions">
+          <button
+            type="button"
+            className={`ai-mode-toggle${mode === 'agentic' ? ' agentic' : ''}`}
+            onClick={() => setMode(m => m === 'agentic' ? 'normal' : 'agentic')}
+            aria-label={mode === 'agentic' ? 'Switch to normal chat (no tools)' : 'Switch to agentic mode (with tools)'}
+            title={mode === 'agentic' ? 'Agentic mode — AI can use tools' : 'Normal mode — chat only'}
+          >
+            {mode === 'agentic' ? <Cpu size={16} /> : <Bot size={16} />}
+            <span>{mode === 'agentic' ? 'Agentic' : 'Normal'}</span>
+          </button>
         </div>
         <p className="ai-header-sub">
           Answers use your LifeOS data and configured assistant service. Chat messages are automatically deleted after 30 days.
@@ -273,31 +287,41 @@ export function AiPage() {
             )}
           </div>
 
-          {/* input bar */}
-          <form className="ai-input-bar" onSubmit={submit}>
-            <div className="ai-input-wrap">
-              <input
-                ref={inputRef}
-                value={draft}
-                onChange={e => setDraft(e.target.value)}
-                placeholder={historyLoading ? 'Loading conversation…' : 'Ask about tasks, money, meals, goals…'}
-                aria-label="Message the assistant"
-                disabled={sending || historyLoading}
-                maxLength={500}
-              />
-              {draft.length > 400 && (
-                <span className="ai-char-count">{500 - draft.length}</span>
-              )}
-            </div>
-            <button
-              type="submit"
-              className={`ai-send-btn${sending ? ' loading' : ''}`}
-              disabled={sending || historyLoading || !draft.trim()}
-              aria-label={sending ? 'Sending' : 'Send message'}
-            >
-              <Send size={16} />
-            </button>
-          </form>
+           {/* input bar */}
+           <form className="ai-input-bar" onSubmit={submit}>
+             <div className="ai-input-wrap">
+               <input
+                 ref={inputRef}
+                 value={draft}
+                 onChange={e => setDraft(e.target.value)}
+                 placeholder={historyLoading ? 'Loading conversation…' : 'Ask about tasks, money, meals, goals…'}
+                 aria-label="Message the assistant"
+                 disabled={sending || historyLoading}
+                 maxLength={500}
+               />
+               {draft.length > 400 && (
+                 <span className="ai-char-count">{500 - draft.length}</span>
+               )}
+             </div>
+             <button
+               type="submit"
+               className={`ai-send-btn${sending ? ' loading' : ''}`}
+               disabled={sending || historyLoading || !draft.trim()}
+               aria-label={sending ? 'AI is responding' : 'Send message'}
+             >
+               {sending ? (
+                 <>
+                   <span className="ai-send-spinner" aria-hidden="true" />
+                   <span className="ai-send-text">AI is responding…</span>
+                 </>
+               ) : (
+                 <>
+                   <Send size={16} aria-hidden="true" />
+                   <span className="ai-send-text">Send</span>
+                 </>
+               )}
+             </button>
+           </form>
         </section>
 
         {/* ── right: context panel ── */}

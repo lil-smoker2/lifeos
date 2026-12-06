@@ -11,8 +11,8 @@ from app.services import assistant as assistant_service
 def test_assistant_receives_prompt_and_currency(client, auth_headers, monkeypatch):
     received = {}
 
-    def fake_answer_prompt(db, user, prompt, currency):
-        received.update(prompt=prompt, currency=currency, user_id=user.id)
+    def fake_answer_prompt(db, user, prompt, currency, mode="agentic"):
+        received.update(prompt=prompt, currency=currency, user_id=user.id, mode=mode)
         return "Assistant response"
 
     monkeypatch.setattr("app.api.assistant.answer_prompt", fake_answer_prompt)
@@ -28,6 +28,7 @@ def test_assistant_receives_prompt_and_currency(client, auth_headers, monkeypatc
     assert received["prompt"] == "hy"
     assert received["currency"] == "KES"
     assert received["user_id"]
+    assert received["mode"] == "agentic"
 
 
 def test_assistant_uses_configured_online_provider(monkeypatch):
@@ -53,6 +54,7 @@ def test_assistant_uses_configured_online_provider(monkeypatch):
     answer = assistant_service.provider_answer(
         "hy",
         {"open_tasks": [], "learning": 0, "balance": 0, "notes": []},
+        mode="agentic",
     )
 
     assert answer == "Hey! How can I help?"
@@ -111,6 +113,7 @@ def test_online_provider_streams_deltas_with_recent_chat_context(
                 [{"role": "user", "content": "Hi"}],
                 db_session,
                 db_session.scalar(select(User).where(User.name == "alice")),
+                mode="agentic",
             )
         ]
 
@@ -144,7 +147,7 @@ def test_assistant_reports_online_provider_failure(client, auth_headers, monkeyp
 def test_streaming_assistant_persists_timestamped_context(client, auth_headers, monkeypatch):
     seen_history = []
 
-    async def fake_stream_answer(prompt, snapshot, currency, history, db, user):
+    async def fake_stream_answer(prompt, snapshot, currency, history, db, user, mode="agentic"):
         seen_history.append(history)
         yield "Hello"
         yield " there!"

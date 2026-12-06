@@ -227,10 +227,10 @@ export const api = {
   assistant: {
     history: () =>
       request<{ messages: ApiAssistantMessage[] }>('/assistant/history'),
-    ask: (prompt: string, currency = 'USD', signal?: AbortSignal) =>
+    ask: (prompt: string, currency = 'USD', mode: 'normal' | 'agentic' = 'agentic', signal?: AbortSignal) =>
       request<{ answer: string }>('/assistant', {
         method: 'POST',
-        body: JSON.stringify({ prompt, currency }),
+        body: JSON.stringify({ prompt, currency, mode }),
         signal,
       }),
     stream: (
@@ -238,7 +238,8 @@ export const api = {
       currency: string,
       signal: AbortSignal,
       onDelta: (delta: string) => void,
-    ) => streamRequest('/assistant/stream', { prompt, currency }, signal, onDelta),
+      mode: 'normal' | 'agentic' = 'agentic',
+    ) => streamRequest('/assistant/stream', { prompt, currency, mode }, signal, onDelta),
   },
   automation: {
     rules: () => request<ApiRule[]>('/automation/rules'),
@@ -303,6 +304,7 @@ export type NewTask = {
 export type ApiEvent = {
   id: string
   title: string
+  emoji: string
   place: string
   starts_at: string
   ends_at: string | null
@@ -311,6 +313,7 @@ export type ApiEvent = {
 
 export type NewEvent = {
   title: string
+  emoji: string
   place: string
   starts_at: string
   tone: 'blue' | 'violet' | 'orange' | 'green'

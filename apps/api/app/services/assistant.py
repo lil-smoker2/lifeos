@@ -1,5 +1,7 @@
 import json
+import os
 from datetime import date
+from typing import Literal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -9,8 +11,29 @@ from app.models import Course, FoodTimetable, Goal, HealthLog, Note, SavedItem, 
 
 settings = get_settings()
 
+AssistantMode = Literal["normal", "agentic"]
+
 DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 MEAL_TYPES = ["breakfast", "lunch", "supper"]
+
+# ── keyword sets for lazy context injection ──────────────────────────────────
+_FOOD_KEYS   = {"food", "meal", "eat", "breakfast", "lunch", "supper", "timetable",
+                "ugali", "rice", "indomie", "chapati", "sukuma", "beans", "eggs",
+                "uji", "porridge", "cook", "hungry", "diet", "menu", "week"}
+_TASK_KEYS   = {"task", "due", "today", "todo", "remind", "deadline", "pending"}
+_MONEY_KEYS  = {"money", "financ", "budget", "spend", "wallet", "balance",
+                "income", "expense", "saving", "cost", "price", "afford"}
+_HEALTH_KEYS = {"health", "step", "sleep", "water", "exercise", "gym",
+                "fitness", "workout"}
+_LEARN_KEYS  = {"study", "course", "learn", "lesson", "lecture", "class",
+                "assignment", "exam"}
+_GOAL_KEYS   = {"goal", "habit", "target", "progress", "track", "achieve"}
+
+# Data folder
+_DATA_FOLDER = os.path.normpath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "user data")
+)
+_EXCLUDED = {"api keys and secret keys.txt"}
 
 
 class AssistantProviderError(RuntimeError):
@@ -40,39 +63,139 @@ def _day_index(value: str) -> int | None:
     return None
 
 
+def _food_file_hint() -> str:
+    """Return a short excerpt from the food prices file (~30 tokens)."""
+    if not os.path.isdir(_DATA_FOLDER):
+        return ""
+    for filename in sorted(os.listdir(_DATA_FOLDER)):
+        if filename in _EXCLUDED:
+            continue
+        if not filename.lower().endswith((".txt", ".md")):
+            continue
+        path = os.path.join(_DATA_FOLDER, filename)
+        if not os.path.isfile(path):
+            continue
+        try:
+            content = open(path, encoding="utf-8").read().strip()
+            hint = content[:400].replace("\n", " | ")
+            return f"User food data: {hint}"
+        except Exception:
+            pass
+    return ""
+
+
 def _meal_plan_context(db: Session, user: User, currency: str) -> str:
-    """The planned week and the priced food catalogue, so the model can edit them."""
-    rows = list(db.scalars(select(FoodTimetable).where(FoodTimetable.user_id == user.id)).all())
-    items = list(
-        db.scalars(
-            select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.kind == "food")
-        ).all()
-    )
+    """Return a short summary of the user's food timetable for context."""
+    rows = list(db.scalars(
+        select(FoodTimetable).where(FoodTimetable.user_id == user.id)
+    ).all())
+    if not rows:
+        return "Food timetable: empty."
+    planned = {(r.day_of_week, r.meal_type): r for r in rows}
+    parts = []
+    for idx, day in enumerate(DAYS):
+        slots = []
+        for mt in MEAL_TYPES:
+            r = planned.get((idx, mt))
+            slots.append(f"{mt[0]}:{r.meal if r else '—'}")
+        parts.append(f"{day}({','.join(slots)})")
+    return "Timetable: " + " ".join(parts)
 
-    lines: list[str] = []
-    if rows:
-        planned = {(row.day_of_week, row.meal_type): row for row in rows}
-        lines.append("Weekly food timetable — day: breakfast, lunch, supper:")
-        for index, day in enumerate(DAYS):
-            slots = []
-            for meal_type in MEAL_TYPES:
-                row = planned.get((index, meal_type))
-                if row is None:
-                    slots.append(f"{meal_type}: empty")
-                else:
-                    slots.append(f"{meal_type}: {row.meal} ({_money(row.cost, currency)})")
-            lines.append(f"{day} — " + "; ".join(slots))
-    else:
-        lines.append("Weekly food timetable: no meals planned yet.")
 
-    if items:
-        catalogue = ", ".join(
-            f"{item.name} ({_money(item.price, currency)} per {item.unit}, {item.meal_slot})"
-            for item in items[:24]
+def _matches(text: str, keywords: set) -> bool:
+    t = text.lower()
+    return any(k in t for k in keywords)
+
+
+def _build_system_prompt(
+    prompt: str,
+    snapshot: dict,
+    currency: str,
+    db: Session,
+    user: User,
+) -> str:
+    """Build the smallest useful system prompt for this specific message."""
+    lines: list[str] = [
+        "You are the LifeOS personal assistant. Answer concisely.",
+        f"User: {len(snapshot['open_tasks'])} open tasks, "
+        f"balance {_money(snapshot['balance'], currency)}, "
+        f"learning {snapshot['learning']}%.",
+    ]
+
+    if _matches(prompt, _TASK_KEYS):
+        tasks = snapshot["open_tasks"][:5]
+        if tasks:
+            lines.append("Open tasks: " + "; ".join(
+                f"{t.title}({t.priority},{t.due_time})" for t in tasks
+            ))
+        else:
+            lines.append("No open tasks.")
+
+    if _matches(prompt, _MONEY_KEYS):
+        lines.append(
+            f"Finance: income {_money(snapshot['income'], currency)}, "
+            f"expenses {_money(snapshot['expenses'], currency)}, "
+            f"savings {_money(snapshot['savings'], currency)}."
         )
-        lines.append(f"Saved food items: {catalogue}")
-    else:
-        lines.append("Saved food items: none. Meals can still be set by name with a cost.")
+
+    if _matches(prompt, _HEALTH_KEYS) and snapshot["health"]:
+        h = snapshot["health"]
+        lines.append(
+            f"Health: {h.steps:,} steps, "
+            f"{round(h.sleep_minutes/60,1)}h sleep, "
+            f"{round(h.water_ml/1000,1)}L water."
+        )
+
+    if _matches(prompt, _LEARN_KEYS):
+        courses = snapshot["courses"][:4]
+        if courses:
+            lines.append("Courses: " + "; ".join(
+                f"{c.name} {c.lessons_done}/{c.lessons_total}" for c in courses
+            ))
+
+    if _matches(prompt, _GOAL_KEYS):
+        goals = snapshot["goals"][:4]
+        if goals:
+            lines.append("Goals: " + "; ".join(
+                f"{g.title} {min(100,round(g.current/g.target*100))}%" for g in goals
+            ))
+
+    if _matches(prompt, _FOOD_KEYS):
+        rows = list(db.scalars(
+            select(FoodTimetable).where(FoodTimetable.user_id == user.id)
+        ).all())
+        if rows:
+            planned = {(r.day_of_week, r.meal_type): r for r in rows}
+            parts = []
+            for idx, day in enumerate(DAYS):
+                slots = []
+                for mt in MEAL_TYPES:
+                    r = planned.get((idx, mt))
+                    slots.append(f"{mt[0]}:{r.meal if r else '—'}")
+                parts.append(f"{day}({','.join(slots)})")
+            lines.append("Timetable: " + " ".join(parts))
+        else:
+            lines.append("Food timetable: empty.")
+
+        items = list(db.scalars(
+            select(SavedItem).where(
+                SavedItem.user_id == user.id, SavedItem.kind == "food"
+            )
+        ).all())
+        if items:
+            lines.append("Food items: " + ", ".join(
+                f"{i.name}({_money(i.price, currency)}/{i.unit})" for i in items[:12]
+            ))
+        else:
+            hint = _food_file_hint()
+            if hint:
+                lines.append(hint)
+
+        lines.append(
+            "Tools: set_meal(day,meal_type,meal,cost?) or clear_meal(day,meal_type). "
+            "Return tool calls, not prose, when modifying."
+        )
+
     return "\n".join(lines)
 
 
@@ -323,7 +446,14 @@ def _run_tool(db: Session, user: User, name: str, arguments: dict, currency: str
     return f"Unsupported assistant action: {name}"
 
 
-def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None, user=None) -> str | None:
+def provider_answer(
+    prompt: str,
+    snapshot: dict,
+    currency: str = "USD",
+    db=None,
+    user=None,
+    mode: AssistantMode = "agentic",
+) -> str | None:
     if settings.ai_provider == "rules" or not settings.ai_api_key:
         return None
 
@@ -336,15 +466,21 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
     )
     if db is not None and user is not None:
         context = f"{context}\n{_meal_plan_context(db, user, currency)}"
-    tools = _tool_definitions()
+
+    is_agentic = mode == "agentic"
+    tools = _tool_definitions() if is_agentic else None
+
     messages = [
         {
             "role": "system",
             "content": (
-                "You are the LifeOS personal assistant. You can read and modify the user's data "
-                "using the available tools. Use set_meal or clear_meal when the user asks to add, "
-                "swap or remove a breakfast, lunch or supper in the weekly food timetable. "
-                f"Use this context: {context}"
+                "You are the LifeOS personal assistant. "
+                + (
+                    "You can read and modify the user's data using the available tools. Use set_meal or clear_meal when the user asks to add, swap or remove a breakfast, lunch or supper in the weekly food timetable. "
+                    if is_agentic
+                    else "Answer based on the context provided. You do not have access to tools. "
+                )
+                + f"Use this context: {context}"
             ),
         },
         {"role": "user", "content": prompt},
@@ -357,7 +493,7 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
                 "model": settings.ai_model,
                 "messages": messages,
                 "tools": tools,
-                "tool_choice": "auto",
+                "tool_choice": "auto" if is_agentic else "none",
                 "temperature": 0.3,
             },
             timeout=30,
@@ -369,7 +505,7 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
             raise AssistantProviderError("AI provider returned no response.")
         msg = choices[0]["message"]
         tool_calls = msg.get("tool_calls") or []
-        if tool_calls and db is not None and user is not None:
+        if is_agentic and tool_calls and db is not None and user is not None:
             results = [
                 _run_tool(
                     db,
@@ -402,9 +538,9 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
         raise AssistantProviderError("AI provider request failed.") from exc
 
 
-def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD") -> str:
+def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD", mode: AssistantMode = "agentic") -> str:
     snapshot = build_snapshot(db, user)
-    return provider_answer(prompt, snapshot, currency, db=db, user=user) or rule_based_answer(prompt, snapshot, currency)
+    return provider_answer(prompt, snapshot, currency, db=db, user=user, mode=mode) or rule_based_answer(prompt, snapshot, currency)
 
 
 def _stream_tools() -> list[dict]:
@@ -491,6 +627,7 @@ async def stream_answer(
     history: list[dict[str, str]],
     db: Session,
     user: User,
+    mode: AssistantMode = "agentic",
 ):
     if settings.ai_provider == "rules" or not settings.ai_api_key:
         answer = rule_based_answer(prompt, snapshot, currency)
@@ -506,22 +643,29 @@ async def stream_answer(
         f"Balance: {_money(snapshot['balance'], currency)}. Notes: {len(snapshot['notes'])}."
     )
     context = f"{context}\n{_meal_plan_context(db, user, currency)}"
+
+    is_agentic = mode == "agentic"
+
     messages = [
         {
             "role": "system",
             "content": (
                 "You are the LifeOS personal assistant. Use this LifeOS context: "
                 f"{context}\n"
-                "You can modify the user's data with the tools. Use set_meal or clear_meal when the "
-                "user asks to add, swap or remove a breakfast, lunch or supper in the weekly food "
-                "timetable. Prefer items from their saved food list and keep the existing cost unless "
-                "the user gives one."
+                + (
+                    "You can modify the user's data with the tools. Use set_meal or clear_meal when the "
+                    "user asks to add, swap or remove a breakfast, lunch or supper in the weekly food "
+                    "timetable. Prefer items from their saved food list and keep the existing cost unless "
+                    "the user gives one."
+                    if is_agentic
+                    else "Answer based on the context provided. You do not have access to tools."
+                ),
             ),
         },
         *history,
         {"role": "user", "content": prompt},
     ]
-    tool_definitions = _stream_tools()
+    tool_definitions = _stream_tools() if is_agentic else None
     tool_calls: dict[int, dict] = {}
 
     try:
@@ -530,11 +674,11 @@ async def stream_answer(
                 client,
                 messages,
                 tools=tool_definitions,
-                tool_calls=tool_calls,
+                tool_calls=tool_calls if is_agentic else None,
             ):
                 yield chunk
 
-            if tool_calls:
+            if is_agentic and tool_calls:
                 ordered_calls = [tool_calls[index] for index in sorted(tool_calls)]
                 results = _execute_stream_tool_calls(db, user, ordered_calls, currency)
                 messages.append(
