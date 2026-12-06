@@ -35,6 +35,7 @@ class TaskOut(BaseModel):
 
 class EventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=255)
+    emoji: str = Field(default="", max_length=8)
     place: str = Field(default="", max_length=255)
     starts_at: datetime
     ends_at: datetime | None = None
@@ -43,6 +44,7 @@ class EventCreate(BaseModel):
 
 class EventUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=255)
+    emoji: str | None = Field(default=None, max_length=8)
     place: str | None = Field(default=None, max_length=255)
     starts_at: datetime | None = None
     ends_at: datetime | None = None
@@ -52,6 +54,7 @@ class EventUpdate(BaseModel):
 class EventOut(BaseModel):
     id: str
     title: str
+    emoji: str
     place: str
     starts_at: datetime
     ends_at: datetime | None

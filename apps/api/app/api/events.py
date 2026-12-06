@@ -36,6 +36,7 @@ def create_event(
     event = Event(
         user_id=user.id,
         title=payload.title.strip(),
+        emoji=payload.emoji,
         place=payload.place.strip(),
         starts_at=payload.starts_at,
         ends_at=payload.ends_at,

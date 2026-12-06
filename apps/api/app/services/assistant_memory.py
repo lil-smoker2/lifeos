@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 from app.models import AssistantMessage
 
 MEMORY_RETENTION = timedelta(days=30)
-MAX_HISTORY_MESSAGES = 100
-MAX_CONTEXT_MESSAGES = 20
+MAX_HISTORY_MESSAGES = 100   # kept in DB
+MAX_CONTEXT_MESSAGES = 6     # sent to AI (3 exchanges)
 
 
 def purge_expired_messages(db: Session, now: datetime | None = None) -> int:

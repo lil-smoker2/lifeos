@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     ai_base_url: str = "https://api.openai.com/v1"
     ai_api_key: str = ""
     ai_model: str = "gpt-4o-mini"
+    # Optional fallback provider (e.g. Groq) — tried when primary fails or returns empty
+    ai_fallback_base_url: str = ""
+    ai_fallback_key: str = ""
+    ai_fallback_model: str = ""
+    # Second fallback (e.g. OpenRouter)
+    ai_fallback2_base_url: str = ""
+    ai_fallback2_key: str = ""
+    ai_fallback2_model: str = ""
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

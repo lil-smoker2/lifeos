@@ -193,5 +193,12 @@ def ensure_user_seed(db: Session, user: User) -> None:
             db.add(SavedItem(user_id=user.id, **item))
         user.seed_version = 4
 
+    if user.seed_version < 5:
+        # Remove all seeded food items so the user starts with a blank slate
+        from app.models import SavedItem as SI, FoodTimetable as FT
+        db.query(SI).filter(SI.user_id == user.id, SI.kind == "food").delete(synchronize_session=False)
+        db.query(FT).filter(FT.user_id == user.id).delete(synchronize_session=False)
+        user.seed_version = 5
+
     user.seeded = True
     db.commit()

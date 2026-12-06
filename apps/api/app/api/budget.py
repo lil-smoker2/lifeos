@@ -416,46 +416,59 @@ def ai_generate_weekly_meals(
     currency: str,
     food_items: list,
 ) -> tuple[list[dict], float]:
-    """Ask the AI to place saved items into breakfast, lunch and supper for each day."""
+    """Ask the AI to plan breakfast, lunch and supper for the week.
+
+    Primary source: the user's food-prices file from the data folder.
+    Saved items act as a price reference if present; the AI may also use
+    items from the data file that have not yet been saved.
+    """
     if settings.ai_provider == "rules" or not settings.ai_api_key:
         return [], round(food_budget_minor / 100, 2)
 
     import httpx
 
     weekly_budget = round(food_budget_minor / 100, 2)
-    daily_budget = round(weekly_budget / 7, 2)
-    items_context = _food_items_context(food_items, currency)
-    data_folder_context = _data_folder_context()
+    daily_budget  = round(weekly_budget / 7, 2)
 
-    data_section = ""
-    if data_folder_context:
-        data_section = (
-            "\n\n=== USER'S FOOD DATA (from data folder) ===\n"
-            f"{data_folder_context}\n"
-            "Use these eating habits when choosing items, but only choose from the saved items above.\n"
-        )
+    # Saved items — optional price reference
+    if food_items:
+        items_lines = ["Saved items (name | allowed slot | price):"]
+        for item in food_items:
+            slot = "any meal" if item.meal_slot == "any" else item.meal_slot
+            items_lines.append(f"  - {item.name} | {slot} | {currency} {item.price:.2f}/{item.unit}")
+        items_section = "\n".join(items_lines)
+    else:
+        items_section = "No saved items yet."
+
+    # Data-folder context (food prices and eating habits file)
+    data_folder_context = _data_folder_context()
+    data_section = (
+        "\n\n=== USER'S REAL FOOD DATA ===\n"
+        f"{data_folder_context}\n"
+        "Use these prices and eating habits as the primary guide."
+    ) if data_folder_context else ""
 
     prompt = (
-        "You are a meal planner. Plan breakfast, lunch and supper for Monday to Sunday "
-        "using ONLY the user's saved food items listed below.\n\n"
-        f"{items_context}{data_section}"
-        f"The week's food budget is {currency} {weekly_budget:.2f} "
-        f"(about {currency} {daily_budget:.2f} per day).\n\n"
+        f"You are a meal planner for a Kenyan student.\n\n"
+        f"{items_section}{data_section}\n\n"
+        f"Weekly food budget: {currency} {weekly_budget:.2f} "
+        f"(about {currency} {daily_budget:.2f}/day).\n\n"
+        "Plan breakfast, lunch and supper for Monday through Sunday.\n\n"
         "Rules:\n"
-        "- Use the exact item names from the list. Never invent an item.\n"
-        "- An item saved for breakfast may only appear at breakfast, lunch only at lunch, "
-        "supper only at supper. Items marked 'any meal' may fill any slot.\n"
-        "- Give every day one breakfast, one lunch and one supper.\n"
-        "- Vary the week. Do not repeat the same item twice in one day when alternatives exist.\n"
-        f"- Keep the week within {currency} {weekly_budget:.2f}; choose cheaper items if needed.\n\n"
-        "Return ONLY valid JSON in this exact shape:\n"
+        "- Base meals on the user's real eating habits from the data above.\n"
+        "- Prefer items that appear in the saved list; if the list is empty use "
+        "items from the food data file.\n"
+        "- Keep the total week cost within the budget.\n"
+        "- Vary meals across the week — no identical day.\n"
+        "- Meal names must be short (max 5 words).\n\n"
+        "Return ONLY valid JSON in this exact shape (no extra keys, no markdown):\n"
         '{\n'
         '  "meals": [\n'
-        '    {"day": "Mon", "breakfast": "Chai", "lunch": "Rice", "supper": "Sukuma wiki"},\n'
-        '    {"day": "Tue", "breakfast": "Mandazi", "lunch": "Beans", "supper": "Maize flour"}\n'
+        '    {"day": "Mon", "breakfast": "Chai na maandazi", "lunch": "Rice na beans", "supper": "Ugali na sukuma"},\n'
+        '    {"day": "Tue", "breakfast": "Uji", "lunch": "Indomie na mayai", "supper": "Ugali na omena"}\n'
         '  ]\n'
         "}\n"
-        "Return Monday through Sunday, in order."
+        "Return all 7 days in order Monday to Sunday."
     )
 
     try:
