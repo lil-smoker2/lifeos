@@ -728,3 +728,90 @@
     width: auto;
   }
 }
+
+/* ── Page Transitions ── */
+.page-transition {
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+/* Fade */
+.page-transition--fade {
+  animation: page-fade var(--page-duration, 320ms) ease-out both;
+}
+
+@keyframes page-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Slide Up */
+.page-transition--slide-up {
+  animation: page-slide-up var(--page-duration, 320ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes page-slide-up {
+  from { opacity: 0; transform: translateY(24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Slide Down */
+.page-transition--slide-down {
+  animation: page-slide-down var(--page-duration, 320ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes page-slide-down {
+  from { opacity: 0; transform: translateY(-24px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Scale */
+.page-transition--scale {
+  animation: page-scale var(--page-duration, 320ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes page-scale {
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+/* Flip */
+.page-transition--flip {
+  animation: page-flip var(--page-duration, 420ms) cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes page-flip {
+  from { opacity: 0; transform: perspective(800px) rotateX(20deg) scale(0.98); }
+  to   { opacity: 1; transform: perspective(800px) rotateX(0) scale(1); }
+}
+
+/* Staggered Entrance for child elements */
+.staggered-entrance {
+  display: flex;
+  flex-direction: column;
+}
+
+.staggered-item {
+  opacity: 0;
+  transform: translateY(16px);
+  animation: staggered-enter 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation-delay: var(--stagger-delay, 0ms);
+}
+
+.staggered-item.visible {
+  animation-name: staggered-enter;
+}
+
+@keyframes staggered-enter {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .page-transition,
+  .staggered-item {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

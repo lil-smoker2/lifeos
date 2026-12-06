@@ -10,6 +10,7 @@ import type { SearchHit } from '../lib/search'
 import { STORE_KEYS, seedProfile, type Profile } from '../lib/seed'
 import { useLocalStore } from '../lib/useLocalStore'
 import type { ApiAlert } from '../services/api'
+import { PageTransition } from '../components/PageTransition'
 
 const ALERT_ROUTES: Record<ApiAlert['kind'], string> = {
   task: '/tasks',
@@ -300,7 +301,9 @@ export function AppShell() {
         </header>
 
         <Suspense fallback={<PageFallback />}>
-          <Outlet />
+          <PageTransition type="slide-up" duration={320}>
+            <Outlet />
+          </PageTransition>
         </Suspense>
       </main>
     </div>
