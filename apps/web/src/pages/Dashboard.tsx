@@ -26,7 +26,7 @@ const quickTiles = [
   { label: 'Study', detail: '4 courses', to: '/learning', tone: 'grad-blue', icon: GraduationCap },
   { label: 'Tasks', detail: 'Due today', to: '/tasks', tone: 'grad-green', icon: CheckCircle2 },
   { label: 'Calendar', detail: 'Next 24h', to: '/planner', tone: 'grad-orange', icon: CalendarDays },
-  { label: 'Finance', detail: 'This month', to: '/finance', tone: 'grad-teal', icon: WalletCards },
+  { label: 'Money', detail: 'Wallet & budget', to: '/money', tone: 'grad-teal', icon: WalletCards },
   { label: 'Health', detail: 'Daily log', to: '/health', tone: 'grad-pink', icon: Heart },
   { label: 'Goals', detail: 'Monthly', to: '/goals', tone: 'grad-purple', icon: Target },
   { label: 'AI Assistant', detail: 'Ask anything', to: '/ai', tone: 'grad-indigo', icon: Bot },
@@ -80,7 +80,8 @@ export function Dashboard() {
   const healthLog = health ?? { steps: 0, sleep: 0, water: 0, diet: false }
   const balances = new Map<string, number>()
   for (const txn of txns) {
-    const change = txn.type === 'income' ? txn.amount : txn.type === 'expense' ? -txn.amount : 0
+    // Same rule as the Money wallet: income adds, expenses and savings deduct.
+    const change = txn.type === 'income' ? txn.amount : -txn.amount
     balances.set(txn.currency, (balances.get(txn.currency) ?? 0) + change)
   }
   const balancesLabel = [...balances.entries()]
@@ -302,8 +303,8 @@ export function Dashboard() {
             <article className="stat-card grad-orange">
               <span className="glass-badge"><CircleDollarSign size={20} /></span>
               <strong>{balancesLabel}</strong>
-              <span>Finance</span>
-              <small>↑ 12% this month</small>
+              <span>Money</span>
+              <small>{txns.length} transactions</small>
             </article>
             <article className="stat-card grad-purple">
               <span className="glass-badge"><GraduationCap size={20} /></span>
@@ -360,8 +361,7 @@ export function Dashboard() {
 
             <article className="card">
               <header className="card-head">
-                <div><h2>Finance overview</h2><p>{balancesLabel} this month</p></div>
-                <span className="trend">↑ 12%</span>
+                <div><h2>Money overview</h2><p>{balancesLabel} wallet balance</p></div>
               </header>
               <div className="bar-chart" aria-label="Monthly finance chart">
                 {[42, 58, 46, 72, 64, 82, 68, 88, 76, 92, 84, 96].map((height, index) => (
@@ -369,7 +369,7 @@ export function Dashboard() {
                 ))}
               </div>
               <div className="chart-labels"><span>Nov 1</span><span>Nov 18</span><span>Nov 30</span></div>
-              <Link className="text-link" to="/finance">View details <ArrowRight size={14} /></Link>
+              <Link className="text-link" to="/money">View details <ArrowRight size={14} /></Link>
             </article>
           </section>
 

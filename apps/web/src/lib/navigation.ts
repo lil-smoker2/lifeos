@@ -1,5 +1,5 @@
 import {
-  Bot, CalendarDays, CreditCard, GraduationCap, Heart, HelpCircle,
+  Bot, CalendarDays, GraduationCap, Heart, HelpCircle,
   LayoutDashboard, Settings, Target, WalletCards, Zap,
 } from 'lucide-react'
 
@@ -7,8 +7,7 @@ export const NAV_ITEMS = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/planner', label: 'Planner', icon: CalendarDays },
   { to: '/learning', label: 'Study & Learning', icon: GraduationCap },
-  { to: '/finance', label: 'Finance', icon: WalletCards },
-  { to: '/budget', label: 'Budget', icon: CreditCard },
+  { to: '/money', label: 'Money', icon: WalletCards },
   { to: '/health', label: 'Health & Fitness', icon: Heart },
 
   { to: '/goals', label: 'Goals & Habits', icon: Target },

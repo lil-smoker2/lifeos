@@ -1,18 +1,79 @@
+import json
+from datetime import date
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import Course, Goal, HealthLog, Note, Task, Transaction, User
+from app.models import Course, FoodTimetable, Goal, HealthLog, Note, SavedItem, Task, Transaction, User
 
 settings = get_settings()
 
-KSH_PER_USD = 10
+DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MEAL_TYPES = ["breakfast", "lunch", "supper"]
+
+
+class AssistantProviderError(RuntimeError):
+    pass
 
 
 def _money(value: float, currency: str = "USD") -> str:
-    amount = value * KSH_PER_USD if currency.upper() == "KSH" else value
-    symbol = "KSh" if currency.upper() == "KSH" else "$"
-    return f"{symbol}{amount:,.0f}"
+    code = currency.upper()
+    if code in {"KES", "KSH"}:
+        return f"KSh {value:,.0f}"
+    if code == "USD":
+        return f"${value:,.0f}"
+    return f"{code} {value:,.0f}"
+
+
+def _day_index(value: str) -> int | None:
+    """Resolve a day name, including today/tomorrow, to a Monday-based index."""
+    key = str(value or "").strip().lower()
+    if key in {"today", "tod"}:
+        return date.today().weekday()
+    if key in {"tomorrow", "tom"}:
+        return (date.today().weekday() + 1) % 7
+    key = key[:3]
+    for index, day in enumerate(DAYS):
+        if day.lower() == key:
+            return index
+    return None
+
+
+def _meal_plan_context(db: Session, user: User, currency: str) -> str:
+    """The planned week and the priced food catalogue, so the model can edit them."""
+    rows = list(db.scalars(select(FoodTimetable).where(FoodTimetable.user_id == user.id)).all())
+    items = list(
+        db.scalars(
+            select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.kind == "food")
+        ).all()
+    )
+
+    lines: list[str] = []
+    if rows:
+        planned = {(row.day_of_week, row.meal_type): row for row in rows}
+        lines.append("Weekly food timetable — day: breakfast, lunch, supper:")
+        for index, day in enumerate(DAYS):
+            slots = []
+            for meal_type in MEAL_TYPES:
+                row = planned.get((index, meal_type))
+                if row is None:
+                    slots.append(f"{meal_type}: empty")
+                else:
+                    slots.append(f"{meal_type}: {row.meal} ({_money(row.cost, currency)})")
+            lines.append(f"{day} — " + "; ".join(slots))
+    else:
+        lines.append("Weekly food timetable: no meals planned yet.")
+
+    if items:
+        catalogue = ", ".join(
+            f"{item.name} ({_money(item.price, currency)} per {item.unit}, {item.meal_slot})"
+            for item in items[:24]
+        )
+        lines.append(f"Saved food items: {catalogue}")
+    else:
+        lines.append("Saved food items: none. Meals can still be set by name with a cost.")
+    return "\n".join(lines)
 
 
 def build_snapshot(db: Session, user: User) -> dict:
@@ -102,6 +163,166 @@ def rule_based_answer(prompt: str, snapshot: dict, currency: str = "USD") -> str
     )
 
 
+def _tool_definitions() -> list[dict]:
+    return [
+        {"type": "function", "function": {"name": "create_task", "description": "Create a new task", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "priority": {"type": "string", "enum": ["High", "Medium", "Low"]}, "due": {"type": "string"}}, "required": ["title"]}}},
+        {"type": "function", "function": {"name": "create_transaction", "description": "Record an income, expense, or savings", "parameters": {"type": "object", "properties": {"label": {"type": "string"}, "amount": {"type": "number"}, "type": {"type": "string", "enum": ["income", "expense", "savings"]}}, "required": ["label", "amount", "type"]}}},
+        {"type": "function", "function": {"name": "create_goal", "description": "Create a new goal", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "target": {"type": "number"}, "unit": {"type": "string"}}, "required": ["title", "target"]}}},
+        {
+            "type": "function",
+            "function": {
+                "name": "set_meal",
+                "description": (
+                    "Add a meal to, or change a meal in, the weekly food timetable. Use this for any "
+                    "request to add, swap, replace or edit breakfast, lunch or supper on a day."
+                ),
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "day": {"type": "string", "enum": DAYS, "description": "Day to change."},
+                        "meal_type": {"type": "string", "enum": MEAL_TYPES},
+                        "meal": {"type": "string", "description": "Meal or food name, e.g. Ugali."},
+                        "cost": {
+                            "type": "number",
+                            "description": "Optional cost for the meal. Omit to use the saved item's price.",
+                        },
+                    },
+                    "required": ["day", "meal_type", "meal"],
+                },
+            },
+        },
+        {
+            "type": "function",
+            "function": {
+                "name": "clear_meal",
+                "description": "Remove a breakfast, lunch or supper from the weekly food timetable.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "day": {"type": "string", "enum": DAYS},
+                        "meal_type": {"type": "string", "enum": MEAL_TYPES},
+                    },
+                    "required": ["day", "meal_type"],
+                },
+            },
+        },
+    ]
+
+
+def _run_tool(db: Session, user: User, name: str, arguments: dict, currency: str = "USD") -> str:
+    """Execute one assistant tool call and return a short factual result."""
+    if name == "create_task":
+        task = Task(
+            user_id=user.id,
+            title=arguments["title"],
+            priority=arguments.get("priority", "Medium"),
+            due_time=arguments.get("due", "09:00"),
+        )
+        db.add(task)
+        db.commit()
+        return f"Created task: {task.title}"
+    if name == "create_transaction":
+        transaction = Transaction(
+            user_id=user.id,
+            label=arguments["label"],
+            amount_minor=round(arguments["amount"] * 100),
+            type=arguments["type"],
+        )
+        db.add(transaction)
+        db.commit()
+        return f"Recorded {arguments['type']}: {arguments['label']} {arguments['amount']}"
+    if name == "create_goal":
+        goal = Goal(
+            user_id=user.id,
+            title=arguments["title"],
+            target=arguments["target"],
+            unit=arguments.get("unit", ""),
+        )
+        db.add(goal)
+        db.commit()
+        return f"Created goal: {goal.title}"
+
+    if name == "set_meal":
+        day_index = _day_index(arguments.get("day", ""))
+        if day_index is None:
+            return "Could not change the meal: unknown day. Use Mon to Sun."
+        meal_type = str(arguments.get("meal_type", "")).strip().lower()
+        if meal_type not in MEAL_TYPES:
+            return "Could not change the meal: use breakfast, lunch or supper."
+        meal = str(arguments.get("meal", "")).strip()
+        if not meal:
+            return "Could not change the meal: a meal name is required."
+
+        row = db.scalar(
+            select(FoodTimetable).where(
+                FoodTimetable.user_id == user.id,
+                FoodTimetable.day_of_week == day_index,
+                FoodTimetable.meal_type == meal_type,
+            )
+        )
+        items = list(
+            db.scalars(
+                select(SavedItem).where(SavedItem.user_id == user.id, SavedItem.kind == "food")
+            ).all()
+        )
+        match = next((item for item in items if item.name.strip().lower() == meal.lower()), None)
+
+        cost_minor: int | None = None
+        if arguments.get("cost") is not None:
+            try:
+                cost_minor = max(0, int(round(float(arguments["cost"]) * 100)))
+            except (TypeError, ValueError):
+                cost_minor = None
+        if cost_minor is None and match is not None:
+            cost_minor = match.price_minor
+
+        if row is None:
+            row = FoodTimetable(
+                user_id=user.id,
+                day_of_week=day_index,
+                meal_type=meal_type,
+                meal=meal,
+                cost_minor=cost_minor or 0,
+            )
+            db.add(row)
+        else:
+            row.meal = meal
+            row.eaten = False
+            if cost_minor is not None:
+                row.cost_minor = cost_minor
+        db.commit()
+        db.refresh(row)
+
+        from app.api.budget import sync_food_allocation
+
+        sync_food_allocation(db, user)
+        return f"{DAYS[day_index]} {meal_type} set to {row.meal} ({_money(row.cost, currency)})."
+
+    if name == "clear_meal":
+        day_index = _day_index(arguments.get("day", ""))
+        meal_type = str(arguments.get("meal_type", "")).strip().lower()
+        if day_index is None or meal_type not in MEAL_TYPES:
+            return "Could not remove the meal: use Mon to Sun and breakfast, lunch or supper."
+        row = db.scalar(
+            select(FoodTimetable).where(
+                FoodTimetable.user_id == user.id,
+                FoodTimetable.day_of_week == day_index,
+                FoodTimetable.meal_type == meal_type,
+            )
+        )
+        if row is None:
+            return f"{DAYS[day_index]} {meal_type} is already empty."
+        db.delete(row)
+        db.commit()
+
+        from app.api.budget import sync_food_allocation
+
+        sync_food_allocation(db, user)
+        return f"Removed {DAYS[day_index]} {meal_type}."
+
+    return f"Unsupported assistant action: {name}"
+
+
 def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None, user=None) -> str | None:
     if settings.ai_provider == "rules" or not settings.ai_api_key:
         return None
@@ -113,13 +334,19 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
         f"Open tasks: {open_tasks}. Learning progress: {snapshot['learning']}%. "
         f"Balance: {_money(snapshot['balance'], currency)}. Notes: {len(snapshot['notes'])}."
     )
-    tools = [
-        {"type": "function", "function": {"name": "create_task", "description": "Create a new task", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "priority": {"type": "string", "enum": ["High", "Medium", "Low"]}, "due": {"type": "string"}}, "required": ["title"]}}},
-        {"type": "function", "function": {"name": "create_transaction", "description": "Record an income, expense, or savings", "parameters": {"type": "object", "properties": {"label": {"type": "string"}, "amount": {"type": "number"}, "type": {"type": "string", "enum": ["income", "expense", "savings"]}}, "required": ["label", "amount", "type"]}}},
-        {"type": "function", "function": {"name": "create_goal", "description": "Create a new goal", "parameters": {"type": "object", "properties": {"title": {"type": "string"}, "target": {"type": "number"}, "unit": {"type": "string"}}, "required": ["title", "target"]}}},
-    ]
+    if db is not None and user is not None:
+        context = f"{context}\n{_meal_plan_context(db, user, currency)}"
+    tools = _tool_definitions()
     messages = [
-        {"role": "system", "content": f"You are the LifeOS personal assistant. You can read and modify the user's data using the available tools. Use this context: {context}"},
+        {
+            "role": "system",
+            "content": (
+                "You are the LifeOS personal assistant. You can read and modify the user's data "
+                "using the available tools. Use set_meal or clear_meal when the user asks to add, "
+                "swap or remove a breakfast, lunch or supper in the weekly food timetable. "
+                f"Use this context: {context}"
+            ),
+        },
         {"role": "user", "content": prompt},
     ]
     try:
@@ -139,34 +366,20 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
         data = response.json()
         choices = data.get("choices") or []
         if not choices:
-            return None
+            raise AssistantProviderError("AI provider returned no response.")
         msg = choices[0]["message"]
         tool_calls = msg.get("tool_calls") or []
         if tool_calls and db is not None and user is not None:
-            # Execute tool calls
-            results = []
-            for tc in tool_calls:
-                fn = tc["function"]["name"]
-                import json as _json
-                args = _json.loads(tc["function"].get("arguments", "{}"))
-                if fn == "create_task":
-                    from app.models import Task
-                    t = Task(user_id=user.id, title=args["title"], priority=args.get("priority", "Medium"), due_time=args.get("due", "09:00"))
-                    db.add(t)
-                    db.commit()
-                    results.append(f"Created task: {t.title}")
-                elif fn == "create_transaction":
-                    from app.models import Transaction
-                    tx = Transaction(user_id=user.id, label=args["label"], amount_minor=round(args["amount"] * 100), type=args["type"])
-                    db.add(tx)
-                    db.commit()
-                    results.append(f"Recorded {args['type']}: {args['label']} {args['amount']}")
-                elif fn == "create_goal":
-                    from app.models import Goal
-                    g = Goal(user_id=user.id, title=args["title"], target=args["target"], unit=args.get("unit", ""))
-                    db.add(g)
-                    db.commit()
-                    results.append(f"Created goal: {g.title}")
+            results = [
+                _run_tool(
+                    db,
+                    user,
+                    tool_call["function"]["name"],
+                    json.loads(tool_call["function"].get("arguments", "{}")),
+                    currency,
+                )
+                for tool_call in tool_calls
+            ]
             # Ask model to summarize
             messages.append(msg)
             for tc, r in zip(tool_calls, results):
@@ -184,16 +397,106 @@ def provider_answer(prompt: str, snapshot: dict, currency: str = "USD", db=None,
             return "\n".join(results)
         if msg.get("content"):
             return msg["content"].strip()
-    except Exception:
-        return None
-    return None
+        raise AssistantProviderError("AI provider returned no message content.")
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise AssistantProviderError("AI provider request failed.") from exc
 
 
 def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD") -> str:
     snapshot = build_snapshot(db, user)
     return provider_answer(prompt, snapshot, currency, db=db, user=user) or rule_based_answer(prompt, snapshot, currency)
+
+
+def _stream_tools() -> list[dict]:
+    return _tool_definitions()
+
+
+def _execute_stream_tool_calls(
+    db: Session,
+    user: User,
+    tool_calls: list[dict],
+    currency: str = "USD",
+) -> list[dict[str, str]]:
+    results = []
+    for tool_call in tool_calls:
+        function = tool_call["function"]
+        content = _run_tool(
+            db,
+            user,
+            function["name"],
+            json.loads(function.get("arguments", "{}")),
+            currency,
+        )
+        results.append({"tool_call_id": tool_call["id"], "content": content})
+    return results
+
+
+async def _stream_chat_completion(
+    client,
+    messages: list[dict],
+    tools: list[dict] | None = None,
+    tool_calls: dict[int, dict] | None = None,
+):
+    payload = {
+        "model": settings.ai_model,
+        "messages": messages,
+        "temperature": 0.3,
+        "stream": True,
+    }
+    if tools is not None:
+        payload.update(tools=tools, tool_choice="auto")
+
+    async with client.stream(
+        "POST",
+        f"{settings.ai_base_url.rstrip('/')}/chat/completions",
+        headers={"Authorization": f"Bearer {settings.ai_api_key}"},
+        json=payload,
+    ) as response:
+        response.raise_for_status()
+        async for line in response.aiter_lines():
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if data == "[DONE]":
+                break
+            event = json.loads(data)
+            if event.get("error"):
+                raise AssistantProviderError("AI provider returned an error.")
+            for choice in event.get("choices") or []:
+                delta = choice.get("delta") or {}
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+                if tool_calls is None:
+                    continue
+                for partial in delta.get("tool_calls") or []:
+                    index = partial.get("index")
+                    if not isinstance(index, int):
+                        continue
+                    call = tool_calls.setdefault(
+                        index,
+                        {"id": "", "type": "function", "function": {"name": "", "arguments": ""}},
+                    )
+                    if partial.get("id"):
+                        call["id"] = partial["id"]
+                    function = partial.get("function") or {}
+                    call["function"]["name"] += function.get("name", "")
+                    call["function"]["arguments"] += function.get("arguments", "")
+
+
+async def stream_answer(
+    prompt: str,
+    snapshot: dict,
+    currency: str,
+    history: list[dict[str, str]],
+    db: Session,
+    user: User,
+):
     if settings.ai_provider == "rules" or not settings.ai_api_key:
-        return None
+        answer = rule_based_answer(prompt, snapshot, currency)
+        for start in range(0, len(answer), 24):
+            yield answer[start : start + 24]
+        return
 
     import httpx
 
@@ -202,29 +505,46 @@ def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD") -
         f"Open tasks: {open_tasks}. Learning progress: {snapshot['learning']}%. "
         f"Balance: {_money(snapshot['balance'], currency)}. Notes: {len(snapshot['notes'])}."
     )
+    context = f"{context}\n{_meal_plan_context(db, user, currency)}"
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are the LifeOS personal assistant. Use this LifeOS context: "
+                f"{context}\n"
+                "You can modify the user's data with the tools. Use set_meal or clear_meal when the "
+                "user asks to add, swap or remove a breakfast, lunch or supper in the weekly food "
+                "timetable. Prefer items from their saved food list and keep the existing cost unless "
+                "the user gives one."
+            ),
+        },
+        *history,
+        {"role": "user", "content": prompt},
+    ]
+    tool_definitions = _stream_tools()
+    tool_calls: dict[int, dict] = {}
+
     try:
-        response = httpx.post(
-            f"{settings.ai_base_url.rstrip('/')}/chat/completions",
-            headers={"Authorization": f"Bearer {settings.ai_api_key}"},
-            json={
-                "model": settings.ai_model,
-                "messages": [
-                    {"role": "system", "content": f"You are the LifeOS personal assistant. Use this context: {context}"},
-                    {"role": "user", "content": prompt},
-                ],
-                "temperature": 0.3,
-            },
-            timeout=20,
-        )
-        response.raise_for_status()
-        choices = response.json().get("choices") or []
-        if choices:
-            return choices[0]["message"]["content"].strip()
-    except Exception:
-        return None
-    return None
+        async with httpx.AsyncClient(timeout=30) as client:
+            async for chunk in _stream_chat_completion(
+                client,
+                messages,
+                tools=tool_definitions,
+                tool_calls=tool_calls,
+            ):
+                yield chunk
 
-
-def answer_prompt(db: Session, user: User, prompt: str, currency: str = "USD") -> str:
-    snapshot = build_snapshot(db, user)
-    return provider_answer(prompt, snapshot, currency) or rule_based_answer(prompt, snapshot, currency)
+            if tool_calls:
+                ordered_calls = [tool_calls[index] for index in sorted(tool_calls)]
+                results = _execute_stream_tool_calls(db, user, ordered_calls, currency)
+                messages.append(
+                    {"role": "assistant", "content": None, "tool_calls": ordered_calls}
+                )
+                messages.extend(
+                    {"role": "tool", **result}
+                    for result in results
+                )
+                async for chunk in _stream_chat_completion(client, messages):
+                    yield chunk
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as exc:
+        raise AssistantProviderError("AI provider streaming request failed.") from exc

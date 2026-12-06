@@ -21,7 +21,11 @@ def finance_summary(rows: list[Transaction]) -> dict:
             "income": totals["income_minor"] / 100,
             "expenses": totals["expenses_minor"] / 100,
             "savings": totals["savings_minor"] / 100,
-            "balance": (totals["income_minor"] - totals["expenses_minor"]) / 100,
+            # Same definition as the budget wallet: savings transfers reduce
+            # the money available to spend.
+            "balance": (
+                totals["income_minor"] - totals["expenses_minor"] - totals["savings_minor"]
+            ) / 100,
             "count": totals["count"],
         }
         for currency, totals in totals_by_currency.items()

@@ -69,8 +69,11 @@ class Transaction(Base):
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     label: Mapped[str] = mapped_column(String(255))
     amount_minor: Mapped[int] = mapped_column(Integer, default=0)
-    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    currency: Mapped[str] = mapped_column(String(3), default="KES")
     type: Mapped[str] = mapped_column(String(16), default="expense")
+    # Envelope this expense belongs to (food, rent, transport, bills, other).
+    # Empty for income and savings transfers.
+    category: Mapped[str] = mapped_column(String(32), default="")
     occurred_on: Mapped[date] = mapped_column(Date, default=date.today)
 
 
@@ -83,6 +86,18 @@ class Course(Base):
     lessons_total: Mapped[int] = mapped_column(Integer, default=0)
     lessons_done: Mapped[int] = mapped_column(Integer, default=0)
     tone: Mapped[str] = mapped_column(String(16), default="blue")
+
+
+class StudyTimetable(Base):
+    __tablename__ = "study_timetable"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    day_of_week: Mapped[int] = mapped_column(Integer, default=0)
+    time: Mapped[str] = mapped_column(String(16), default="09:00")
+    subject: Mapped[str] = mapped_column(String(255))
+    course_id: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
+    studied: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
 class Goal(Base):
@@ -122,6 +137,16 @@ class Note(Base):
     reviewed: Mapped[bool] = mapped_column(Boolean, default=False)
     body: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AssistantMessage(Base):
+    __tablename__ = "assistant_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(16))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class Document(Base):
@@ -187,10 +212,13 @@ class Budget(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     wallet_amount_minor: Mapped[int] = mapped_column(Integer, default=0)
-    currency: Mapped[str] = mapped_column(String(3), default="USD")
+    currency: Mapped[str] = mapped_column(String(3), default="KES")
     food_pct: Mapped[int] = mapped_column(Integer, default=30)
-    rent_pct: Mapped[int] = mapped_column(Integer, default=40)
-    savings_pct: Mapped[int] = mapped_column(Integer, default=30)
+    rent_pct: Mapped[int] = mapped_column(Integer, default=35)
+    transport_pct: Mapped[int] = mapped_column(Integer, default=5)
+    bills_pct: Mapped[int] = mapped_column(Integer, default=5)
+    other_pct: Mapped[int] = mapped_column(Integer, default=5)
+    savings_pct: Mapped[int] = mapped_column(Integer, default=15)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     @property
@@ -212,8 +240,11 @@ class BudgetItem(Base):
         return round(self.price_minor / 100, 2)
 
 
-class FoodItem(Base):
-    __tablename__ = "food_items"
+class SavedItem(Base):
+    """An item the user has priced. Food items build the weekly menu;
+    clothes and other kinds are kept as a price reference."""
+
+    __tablename__ = "saved_items"
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -221,6 +252,9 @@ class FoodItem(Base):
     price_minor: Mapped[int] = mapped_column(Integer, default=0)
     unit: Mapped[str] = mapped_column(String(32), default="kg")
     quantity_per_week: Mapped[float] = mapped_column(Float, default=1.0)
+    kind: Mapped[str] = mapped_column(String(16), default="food")
+    # breakfast, lunch, supper, or any. Food only; clothes stay "any".
+    meal_slot: Mapped[str] = mapped_column(String(16), default="any")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     @property
@@ -238,8 +272,10 @@ class FoodTimetable(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     day_of_week: Mapped[int] = mapped_column(Integer, default=0)
+    meal_type: Mapped[str] = mapped_column(String(16), default="breakfast")
     meal: Mapped[str] = mapped_column(String(255))
     cost_minor: Mapped[int] = mapped_column(Integer, default=0)
+    eaten: Mapped[bool] = mapped_column(Boolean, default=False)
 
     _DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 

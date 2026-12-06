@@ -22,6 +22,7 @@ def txn_out(row: Transaction) -> TxnOut:
         amount=row.amount_minor / 100,
         currency=row.currency,
         type=row.type,
+        category=row.category or "",
         date=row.occurred_on.isoformat(),
     )
 
@@ -56,6 +57,7 @@ def create_transaction(
         amount_minor=round(payload.amount * 100),
         currency=payload.currency,
         type=payload.type,
+        category=(payload.category or "") if payload.type == "expense" else "",
         occurred_on=payload.date or date.today(),
     )
     db.add(row)

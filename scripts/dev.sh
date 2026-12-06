@@ -11,6 +11,7 @@ fi
 (
   cd "$REPO_DIR/apps/api"
   source .venv/bin/activate
+  alembic upgrade head
   uvicorn app.main:app --reload --port 8000
 ) &
 API_PID=$!

@@ -1,10 +1,10 @@
-export const DEFAULT_CURRENCY = 'USD'
+export const DEFAULT_CURRENCY = 'KES'
 
 export const CURRENCIES = [
+  { code: 'KES', name: 'Kenyan Shilling' },
   { code: 'USD', name: 'US Dollar' },
   { code: 'EUR', name: 'Euro' },
   { code: 'GBP', name: 'British Pound' },
-  { code: 'KES', name: 'Kenyan Shilling' },
   { code: 'CAD', name: 'Canadian Dollar' },
   { code: 'AUD', name: 'Australian Dollar' },
   { code: 'INR', name: 'Indian Rupee' },
@@ -38,8 +38,9 @@ export const CURRENCIES = [
 export type CurrencyCode = (typeof CURRENCIES)[number]['code']
 
 export function formatCurrency(amount: number, currency: string) {
-  return new Intl.NumberFormat(undefined, {
+  return new Intl.NumberFormat('en-KE', {
     style: 'currency',
     currency,
+    currencyDisplay: 'narrowSymbol',
   }).format(amount)
 }

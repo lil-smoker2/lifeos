@@ -12,8 +12,7 @@ const Dashboard = lazy(() => import('./pages/Dashboard').then(module => ({ defau
 const TasksPage = lazy(() => import('./pages/TasksPage').then(module => ({ default: module.TasksPage })))
 const PlannerPage = lazy(() => import('./pages/PlannerPage').then(module => ({ default: module.PlannerPage })))
 const LearningPage = lazy(() => import('./pages/LearningPage').then(module => ({ default: module.LearningPage })))
-const FinancePage = lazy(() => import('./pages/FinancePage').then(module => ({ default: module.FinancePage })))
-const BudgetPage = lazy(() => import('./pages/BudgetPage').then(module => ({ default: module.BudgetPage })))
+const MoneyPage = lazy(() => import('./pages/MoneyPage').then(module => ({ default: module.MoneyPage })))
 const HealthPage = lazy(() => import('./pages/HealthPage').then(module => ({ default: module.HealthPage })))
 
 const GoalsPage = lazy(() => import('./pages/GoalsPage').then(module => ({ default: module.GoalsPage })))
@@ -58,8 +57,9 @@ export default function App() {
                     <Route path="tasks" element={<TasksPage />} />
                     <Route path="planner" element={<PlannerPage />} />
                     <Route path="learning" element={<LearningPage />} />
-                    <Route path="finance" element={<FinancePage />} />
-                    <Route path="budget" element={<BudgetPage />} />
+                    <Route path="money" element={<MoneyPage />} />
+                    <Route path="finance" element={<Navigate to="/money" replace />} />
+                    <Route path="budget" element={<Navigate to="/money?tab=budget" replace />} />
                     <Route path="health" element={<HealthPage />} />
 
                     <Route path="goals" element={<GoalsPage />} />

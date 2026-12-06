@@ -22,21 +22,61 @@ function getPythonCmd(apiDir) {
   return 'python3'
 }
 
+function getAlembicCmd(apiDir) {
+  const venvAlembic = process.platform === 'win32'
+    ? path.join(apiDir, '.venv', 'Scripts', 'alembic.exe')
+    : path.join(apiDir, '.venv', 'bin', 'alembic')
+  if (fs.existsSync(venvAlembic)) return venvAlembic
+  return 'alembic'
+}
+
 function startApi() {
   const apiDir = getApiDir()
   const pythonCmd = getPythonCmd(apiDir)
 
-  apiProcess = spawn(pythonCmd, ['-m', 'uvicorn', 'app.main:app', '--port', '8000'], {
+  const migrationProcess = spawn(getAlembicCmd(apiDir), ['upgrade', 'head'], {
     cwd: apiDir,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env, PYTHONUNBUFFERED: '1' },
   })
 
-  apiProcess.stdout.on('data', () => { /* API logs */ })
-  apiProcess.stderr.on('data', () => { /* API logs */ })
+  apiProcess = migrationProcess
+  migrationProcess.stdout.on('data', () => { /* Migration logs */ })
+  migrationProcess.stderr.on('data', () => { /* Migration logs */ })
 
-  apiProcess.on('exit', () => {
-    apiProcess = null
+  migrationProcess.on('error', (error) => {
+    if (apiProcess === migrationProcess) {
+      apiProcess = null
+      console.error('LifeOS database migration could not start:', error)
+    }
+  })
+
+  migrationProcess.on('exit', (code) => {
+    if (apiProcess !== migrationProcess) return
+    if (code !== 0) {
+      apiProcess = null
+      console.error(`LifeOS database migration failed with exit code ${code}`)
+      return
+    }
+
+    const serverProcess = spawn(pythonCmd, ['-m', 'uvicorn', 'app.main:app', '--port', '8000'], {
+      cwd: apiDir,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PYTHONUNBUFFERED: '1' },
+    })
+    apiProcess = serverProcess
+    serverProcess.stdout.on('data', () => { /* API logs */ })
+    serverProcess.stderr.on('data', () => { /* API logs */ })
+
+    serverProcess.on('error', (error) => {
+      if (apiProcess === serverProcess) {
+        apiProcess = null
+        console.error('LifeOS API could not start:', error)
+      }
+    })
+    serverProcess.on('exit', () => {
+      if (apiProcess === serverProcess) apiProcess = null
+    })
   })
 }
 

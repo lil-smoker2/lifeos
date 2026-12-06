@@ -5,7 +5,7 @@ import type { ApiAlert } from '../services/api'
 
 const KIND_LABELS: Record<ApiAlert['kind'], string> = {
   task: 'Tasks',
-  finance: 'Finance',
+  finance: 'Money',
   note: 'Notes',
   system: 'System',
 }
@@ -18,7 +18,7 @@ export function AlertsPage() {
       <PageHeader
         eyebrow="Notifications"
         title="Your alerts"
-        description="Everything that needs attention across tasks, finance, notes and automation."
+        description="Everything that needs attention across tasks, money, notes and automation."
       >
         <div className="kpi-row">
           <span className="kpi"><strong>{unread}</strong> unread</span>

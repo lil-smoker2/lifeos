@@ -15,6 +15,7 @@ from app.models import (
     HealthLog,
     Note,
     Reminder,
+    SavedItem,
     Task,
     Transaction,
     User,
@@ -40,13 +41,25 @@ SEED_EVENTS = [
 ]
 
 SEED_TXNS = [
-    {"label": "Part-time salary", "amount_minor": 120000, "type": "income", "occurred_on": date(2026, 11, 2)},
-    {"label": "Rent share", "amount_minor": 38000, "type": "expense", "occurred_on": date(2026, 11, 4)},
-    {"label": "Groceries", "amount_minor": 9600, "type": "expense", "occurred_on": date(2026, 11, 6)},
-    {"label": "Freelance design", "amount_minor": 26000, "type": "income", "occurred_on": date(2026, 11, 9)},
-    {"label": "Savings transfer", "amount_minor": 20000, "type": "savings", "occurred_on": date(2026, 11, 10)},
-    {"label": "Study materials", "amount_minor": 7400, "type": "expense", "occurred_on": date(2026, 11, 13)},
-    {"label": "Campus dinner", "amount_minor": 2800, "type": "expense", "occurred_on": date(2026, 11, 16)},
+    {"label": "Part-time salary", "amount_minor": 120000, "type": "income", "category": "", "currency": "KES", "occurred_on": date(2026, 11, 2)},
+    {"label": "Rent share", "amount_minor": 38000, "type": "expense", "category": "rent", "currency": "KES", "occurred_on": date(2026, 11, 4)},
+    {"label": "Groceries", "amount_minor": 9600, "type": "expense", "category": "food", "currency": "KES", "occurred_on": date(2026, 11, 6)},
+    {"label": "Freelance design", "amount_minor": 26000, "type": "income", "category": "", "currency": "KES", "occurred_on": date(2026, 11, 9)},
+    {"label": "Savings transfer", "amount_minor": 20000, "type": "savings", "category": "", "currency": "KES", "occurred_on": date(2026, 11, 10)},
+    {"label": "Study materials", "amount_minor": 7400, "type": "expense", "category": "other", "currency": "KES", "occurred_on": date(2026, 11, 13)},
+    {"label": "Campus dinner", "amount_minor": 2800, "type": "expense", "category": "food", "currency": "KES", "occurred_on": date(2026, 11, 16)},
+]
+
+SEED_SAVED_ITEMS = [
+    {"name": "Chai", "price_minor": 2000, "unit": "cup", "quantity_per_week": 7, "kind": "food", "meal_slot": "breakfast"},
+    {"name": "Mandazi", "price_minor": 1000, "unit": "piece", "quantity_per_week": 4, "kind": "food", "meal_slot": "breakfast"},
+    {"name": "Rice", "price_minor": 12000, "unit": "kg", "quantity_per_week": 2, "kind": "food", "meal_slot": "lunch"},
+    {"name": "Beans", "price_minor": 15000, "unit": "kg", "quantity_per_week": 1, "kind": "food", "meal_slot": "lunch"},
+    {"name": "Sukuma wiki", "price_minor": 4000, "unit": "bunch", "quantity_per_week": 3, "kind": "food", "meal_slot": "supper"},
+    {"name": "Eggs", "price_minor": 1800, "unit": "egg", "quantity_per_week": 7, "kind": "food", "meal_slot": "any"},
+    {"name": "Maize flour", "price_minor": 9000, "unit": "2kg", "quantity_per_week": 2, "kind": "food", "meal_slot": "supper"},
+    {"name": "T-shirt", "price_minor": 80000, "unit": "piece", "quantity_per_week": 1, "kind": "clothes", "meal_slot": "any"},
+    {"name": "Jeans", "price_minor": 250000, "unit": "piece", "quantity_per_week": 1, "kind": "clothes", "meal_slot": "any"},
 ]
 
 SEED_COURSES = [
@@ -124,7 +137,7 @@ def _write_seed_document(user: User, index: int, doc: dict) -> Document:
 
 
 def ensure_user_seed(db: Session, user: User) -> None:
-    if user.seed_version >= 3:
+    if user.seed_version >= 4:
         return
 
     if user.seed_version < 1:
@@ -174,6 +187,11 @@ def ensure_user_seed(db: Session, user: User) -> None:
         for item in SEED_REMINDERS:
             db.add(Reminder(user_id=user.id, **item))
         user.seed_version = 3
+
+    if user.seed_version < 4:
+        for item in SEED_SAVED_ITEMS:
+            db.add(SavedItem(user_id=user.id, **item))
+        user.seed_version = 4
 
     user.seeded = True
     db.commit()

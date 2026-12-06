@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import Course, User
-from app.schemas.modules import CourseOut, CourseUpdate
+from pydantic import BaseModel
+from app.schemas.modules import CourseOut, CourseUpdate, CourseCreate
+import uuid
 from app.services.automation import fire_trigger
 from app.services.seed import ensure_user_seed
 from app.services.summary import learning_summary
@@ -35,6 +37,25 @@ def list_courses(user: User = Depends(get_current_user), db: Session = Depends(g
     ensure_user_seed(db, user)
     rows = db.scalars(select(Course).where(Course.user_id == user.id)).all()
     return [course_out(row) for row in rows]
+
+
+@router.post("", response_model=CourseOut)
+def create_course(payload: CourseCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> CourseOut:
+    ensure_user_seed(db, user)
+    row = Course(id=str(uuid.uuid4()), user_id=user.id, name=payload.name, lessons_done=0, lessons_total=payload.total, tone="blue")
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return course_out(row)
+
+
+@router.delete("/{course_id}", status_code=204)
+def delete_course(course_id: str, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    row = db.scalar(select(Course).where(Course.id == course_id, Course.user_id == user.id))
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    db.delete(row)
+    db.commit()
 
 
 @router.patch("/{course_id}", response_model=CourseOut)

@@ -1,0 +1,1 @@
+[{"role":"user","content":[{"type":"text","text":"hey"}],"ts":1796563606064},{"role":"user","content":[{"type":"text","text":"hi"}],"ts":1796563852985},{"role":"user","content":[{"type":"text","text":"hi"}],"ts":1796563899582},{"role":"assistant","content":[{"type":"text","text":"Hey. What are we working on?"}],"ts":1796563904930}]

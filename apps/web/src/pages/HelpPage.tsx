@@ -5,7 +5,7 @@ const faqs = [
   { q: 'Where is my data stored?', a: 'Everything is stored locally in your browser. There is no account or server sync yet, so clearing site data resets the app.' },
   { q: 'How do I switch themes?', a: 'Use the toggle at the bottom of the sidebar, or open Settings → Appearance. Your choice persists across reloads.' },
   { q: 'Why do amounts change between themes?', a: 'Light mode displays USD while dark mode displays KSh, matching the two dashboard concepts. Values are converted at a fixed display rate.' },
-  { q: 'How does the AI assistant work?', a: 'The assistant is rule-based right now: it reads your live tasks, courses, finances, goals and health log to answer prompts.' },
+  { q: 'How does the AI assistant work?', a: 'The assistant sends your prompt to the LifeOS API and uses your dashboard data for context. If an AI provider is configured, the prompt and relevant context are sent to that provider; otherwise, the API uses local rules.' },
   { q: 'Can I undo a reset?', a: 'No — resetting deletes local data. Export anything important before resetting from Settings.' },
 ]
 

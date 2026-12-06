@@ -13,7 +13,7 @@ import type { ApiAlert } from '../services/api'
 
 const ALERT_ROUTES: Record<ApiAlert['kind'], string> = {
   task: '/tasks',
-  finance: '/finance',
+  finance: '/money',
   note: '/',
   system: '/automation',
 }
