@@ -1,54 +1,112 @@
+<div align="center">
+
 # LifeOS
 
-An all-in-one personal life-management dashboard: tasks, planner, finance, learning, health, goals, notes, files, AI assistant, and automation — backed by a FastAPI + SQLite API with JWT auth.
+### One calm, capable dashboard for the life you’re building.
 
-![LifeOS dashboard](LifeOS%20Modern%20Personal%20Dashboard.png)
+Bring your tasks, schedule, money, learning, health, and goals together in one personal workspace—with an AI assistant to help you make sense of it all.
 
-[![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![FastAPI](https://img.shields.io/badge/backend-FastAPI-009688?logo=fastapi)](apps/api)
-[![React](https://img.shields.io/badge/frontend-React%2019-61DAFB?logo=react)](apps/web)
-[![Vite](https://img.shields.io/badge/bundler-Vite-646CFF?logo=vite)](apps/web)
-[![SQLite](https://img.shields.io/badge/database-SQLite-07405E?logo=sqlite)](apps/api)
-[![PWA](https://img.shields.io/badge/pwa-installable-2E8B57)](apps/web/vite.config.ts)
+[![CI](https://github.com/lil-smoker2/lifeos/actions/workflows/ci.yml/badge.svg)](https://github.com/lil-smoker2/lifeos/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](apps/web)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python-009688?logo=fastapi&logoColor=white)](apps/api)
+[![Stars](https://img.shields.io/github/stars/lil-smoker2/lifeos?style=social)](https://github.com/lil-smoker2/lifeos/stargazers)
 
-## Stack
+[**Explore LifeOS**](#what-you-can-do) · [**Get started**](#get-started) · [**Report a bug**](https://github.com/lil-smoker2/lifeos/issues)
 
-- **Frontend:** Vite + React 19 + TypeScript, React Router 7, TanStack Query, hand-rolled CSS tokens (light/dark themes)
-- **Backend:** FastAPI + SQLAlchemy + Alembic + SQLite, JWT auth (bcrypt), pluggable AI provider
-- **Packaging:** PWA (installable, offline shell) via `vite-plugin-pwa`
+<br />
 
-## Quick start
+![LifeOS personal dashboard](LifeOS%20Modern%20Personal%20Dashboard.png)
+
+*Less app-hopping. More room to focus on what matters.*
+
+</div>
+
+---
+
+## Why LifeOS?
+
+Life gets easier to manage when the moving pieces live in one place. LifeOS is an open-source personal dashboard for keeping everyday plans visible—from the next task on your list to the bigger goals you’re working toward.
+
+Use it as a web app or installable PWA, run it locally, and make it your own. The interface includes light and dark themes; the API is built with FastAPI, SQLite, and JWT-based authentication.
+
+## What you can do
+
+- **Plan your days** — organize tasks and events, and keep a study timetable in view.
+- **Understand your money** — record income, expenses, and savings; organize spending with budget envelopes.
+- **Build momentum** — track learning, health logs, and personal goals in one dashboard.
+- **Get a helping hand** — ask the AI assistant questions about your LifeOS context. The app includes a rules-based default and supports configurable AI providers.
+- **Automate small actions** — create rules for supported events such as completing a task or adding an expense.
+- **Make it yours** — use the responsive web interface, switch themes, and install it as a PWA.
+
+## A look inside
+
+| Modern Personal Dashboard | Student Productivity Dashboard |
+| --- | --- |
+| ![LifeOS dashboard preview](LifeOS%20Modern%20Personal%20Dashboard.png) | ![LifeOS student dashboard preview](LifeOS%20Student%20Productivity%20Dashboard.png) |
+
+## Get started
+
+### Requirements
+
+- Python 3.12+
+- Node.js 20+ and npm
+
+### Run locally
 
 ```bash
-# Run both servers
+# Clone the project
+git clone https://github.com/lil-smoker2/lifeos.git
+cd lifeos
+
+# Set up the API
+python3 -m venv apps/api/.venv
+source apps/api/.venv/bin/activate
+pip install -r apps/api/requirements.txt
+
+# Install frontend dependencies
+cd apps/web
+npm ci
+cd ../..
+
+# Start the API and web app
 bash scripts/dev.sh
-# web: http://localhost:5173  ·  api: http://localhost:8000/docs
 ```
 
-Or install as a desktop launcher:
+Open **http://localhost:5173**. The API docs are available at **http://localhost:8000/docs**.
 
-```bash
-bash scripts/install_app.sh
-lifeos   # opens http://localhost:4173
-```
+> On Windows, activate the virtual environment with `apps\api\.venv\Scripts\activate` and run the API and frontend in separate terminals if needed.
 
-## Backend
+## Configuration
+
+The API reads settings from environment variables prefixed with `LIFEOS_` and from an optional `.env` file in `apps/api`. For production, configure a strong, private `LIFEOS_SECRET_KEY` and set `LIFEOS_ENVIRONMENT=production`. Never commit credentials or real user data.
+
+The API uses SQLite by default. AI features use the rules-based provider unless configured otherwise; provider settings include `LIFEOS_AI_PROVIDER`, `LIFEOS_AI_API_KEY`, and `LIFEOS_AI_MODEL`.
+
+## Run the checks
 
 ```bash
 cd apps/api
-source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-uvicorn app.main:app --reload --port 8000
+python -m pytest
+
+cd ../web
+npm run lint
+npm run build
 ```
 
-## Tests
+## Built with
 
-```bash
-cd apps/api && python -m pytest   # 33 tests
-cd apps/web && npm run lint && npm run build
-```
+- **Web:** React 19, TypeScript, Vite, React Router, TanStack Query
+- **API:** FastAPI, SQLAlchemy, Alembic, SQLite, JWT authentication
+- **Installable app:** PWA support via `vite-plugin-pwa`
+
+## Contributing
+
+Ideas, bug reports, and pull requests are welcome. If LifeOS is useful to you, **a star helps other people discover the project**—thank you for checking it out! ⭐
+
+1. Open an [issue](https://github.com/lil-smoker2/lifeos/issues) to report a bug or suggest an improvement.
+2. For code changes, fork the repository and open a pull request with a clear description and tests where appropriate.
 
 ## License
 
-MIT
+LifeOS is released under the [MIT License](LICENSE).
