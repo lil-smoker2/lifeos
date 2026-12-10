@@ -24,6 +24,7 @@ class User(Base):
     name: Mapped[str] = mapped_column(String(120), unique=True, index=True)
     role: Mapped[str] = mapped_column(String(120), default="Student")
     hashed_password: Mapped[str] = mapped_column(String(255), default="")
+    token_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     seeded: Mapped[bool] = mapped_column(Boolean, default=False)
     seed_version: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -31,7 +32,6 @@ class User(Base):
 
 class RecoveryCode(Base):
     __tablename__ = "recovery_codes"
-
     code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -39,7 +39,6 @@ class RecoveryCode(Base):
 
 class Task(Base):
     __tablename__ = "tasks"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -52,7 +51,6 @@ class Task(Base):
 
 class Event(Base):
     __tablename__ = "events"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -65,22 +63,18 @@ class Event(Base):
 
 class Transaction(Base):
     __tablename__ = "transactions"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     label: Mapped[str] = mapped_column(String(255))
     amount_minor: Mapped[int] = mapped_column(Integer, default=0)
     currency: Mapped[str] = mapped_column(String(3), default="KES")
     type: Mapped[str] = mapped_column(String(16), default="expense")
-    # Envelope this expense belongs to (food, rent, transport, bills, other).
-    # Empty for income and savings transfers.
     category: Mapped[str] = mapped_column(String(32), default="")
     occurred_on: Mapped[date] = mapped_column(Date, default=date.today)
 
 
 class Course(Base):
     __tablename__ = "courses"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(120))
@@ -91,7 +85,6 @@ class Course(Base):
 
 class StudyTimetable(Base):
     __tablename__ = "study_timetable"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     day_of_week: Mapped[int] = mapped_column(Integer, default=0)
@@ -103,7 +96,6 @@ class StudyTimetable(Base):
 
 class Goal(Base):
     __tablename__ = "goals"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -116,7 +108,6 @@ class Goal(Base):
 class HealthLog(Base):
     __tablename__ = "health_logs"
     __table_args__ = (UniqueConstraint("user_id", "log_date", name="uq_health_user_date"),)
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     log_date: Mapped[date] = mapped_column(Date, default=date.today)
@@ -128,7 +119,6 @@ class HealthLog(Base):
 
 class Note(Base):
     __tablename__ = "notes"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -142,7 +132,6 @@ class Note(Base):
 
 class AssistantMessage(Base):
     __tablename__ = "assistant_messages"
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     role: Mapped[str] = mapped_column(String(16))
@@ -152,7 +141,6 @@ class AssistantMessage(Base):
 
 class Document(Base):
     __tablename__ = "documents"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -165,7 +153,6 @@ class Document(Base):
 
 class AutomationRule(Base):
     __tablename__ = "automation_rules"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     trigger: Mapped[str] = mapped_column(String(255))
@@ -177,7 +164,6 @@ class AutomationRule(Base):
 
 class Activity(Base):
     __tablename__ = "activities"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -186,7 +172,6 @@ class Activity(Base):
 
 class Alert(Base):
     __tablename__ = "alerts"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -198,7 +183,6 @@ class Alert(Base):
 
 class Reminder(Base):
     __tablename__ = "reminders"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     title: Mapped[str] = mapped_column(String(255))
@@ -209,7 +193,6 @@ class Reminder(Base):
 
 class Budget(Base):
     __tablename__ = "budgets"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     wallet_amount_minor: Mapped[int] = mapped_column(Integer, default=0)
@@ -229,7 +212,6 @@ class Budget(Base):
 
 class BudgetItem(Base):
     __tablename__ = "budget_items"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -242,11 +224,8 @@ class BudgetItem(Base):
 
 
 class SavedItem(Base):
-    """An item the user has priced. Food items build the weekly menu;
-    clothes and other kinds are kept as a price reference."""
-
+    """An item the user has priced. Food items build the weekly menu; clothes and other kinds are references."""
     __tablename__ = "saved_items"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     name: Mapped[str] = mapped_column(String(255))
@@ -254,7 +233,6 @@ class SavedItem(Base):
     unit: Mapped[str] = mapped_column(String(32), default="kg")
     quantity_per_week: Mapped[float] = mapped_column(Float, default=1.0)
     kind: Mapped[str] = mapped_column(String(16), default="food")
-    # breakfast, lunch, supper, or any. Food only; clothes stay "any".
     meal_slot: Mapped[str] = mapped_column(String(16), default="any")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -269,7 +247,6 @@ class SavedItem(Base):
 
 class FoodTimetable(Base):
     __tablename__ = "food_timetable"
-
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     day_of_week: Mapped[int] = mapped_column(Integer, default=0)

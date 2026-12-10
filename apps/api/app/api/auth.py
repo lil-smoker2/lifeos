@@ -26,25 +26,22 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 def token_response(user: User) -> TokenResponse:
     return TokenResponse(
-        access_token=create_access_token(user.id),
+        access_token=create_access_token(user.id, user.token_version),
         user=UserOut.model_validate(user),
     )
 
 
 @router.post("/register", response_model=RegistrationResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> RegistrationResponse:
-    existing = db.scalar(select(User).where(User.name == payload.name.strip()))
+    existing = db.scalar(select(User).where(User.name == payload.name))
     if existing is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Name already taken")
 
-    user = User(name=payload.name.strip(), hashed_password=hash_password(payload.password))
+    user = User(name=payload.name, hashed_password=hash_password(payload.password))
     db.add(user)
     recovery_codes = create_recovery_codes()
     db.flush()
-    db.add_all(
-        RecoveryCode(code_hash=hash_recovery_code(code), user_id=user.id)
-        for code in recovery_codes
-    )
+    db.add_all(RecoveryCode(code_hash=hash_recovery_code(code), user_id=user.id) for code in recovery_codes)
     db.commit()
     db.refresh(user)
     response = token_response(user)
@@ -63,9 +60,17 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
     return token_response(user)
 
 
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
+    # Incrementing the version invalidates all previously issued JWTs for this account.
+    user.token_version += 1
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 def reset_password(payload: PasswordResetRequest, db: Session = Depends(get_db)) -> None:
-    user = db.scalar(select(User).where(User.name == payload.name.strip()))
+    user = db.scalar(select(User).where(User.name == payload.name))
     if user is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid name or recovery code")
 
@@ -77,9 +82,10 @@ def reset_password(payload: PasswordResetRequest, db: Session = Depends(get_db))
     )
     if result.rowcount != 1:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email or recovery code")
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid name or recovery code")
 
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version += 1
     db.commit()
 
 
@@ -91,41 +97,15 @@ def me(user: User = Depends(get_current_user)) -> User:
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 def delete_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> Response:
     from app.models import (
-        Activity,
-        Alert,
-        AutomationRule,
-        Budget,
-        BudgetItem,
-        Course,
-        Document,
-        Event,
-        FoodTimetable,
-        Goal,
-        HealthLog,
-        Note,
-        RecoveryCode,
-        Reminder,
-        Task,
-        Transaction,
+        Activity, Alert, AssistantMessage, AutomationRule, Budget, BudgetItem,
+        Course, Document, Event, FoodTimetable, Goal, HealthLog, Note,
+        RecoveryCode, Reminder, SavedItem, StudyTimetable, Task, Transaction,
     )
 
     for model in (
-        Activity,
-        Alert,
-        AutomationRule,
-        Budget,
-        BudgetItem,
-        Course,
-        Document,
-        Event,
-        FoodTimetable,
-        Goal,
-        HealthLog,
-        Note,
-        RecoveryCode,
-        Reminder,
-        Task,
-        Transaction,
+        Activity, Alert, AssistantMessage, AutomationRule, Budget, BudgetItem,
+        Course, Document, Event, FoodTimetable, Goal, HealthLog, Note,
+        RecoveryCode, Reminder, SavedItem, StudyTimetable, Task, Transaction,
     ):
         db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
     db.delete(user)

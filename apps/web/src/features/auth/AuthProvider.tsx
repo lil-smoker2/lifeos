@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, getToken, setToken, type AuthResponse, type AuthUser } from '../../services/api'
 import { AuthContext, type AuthStatus, type AuthContextValue } from './auth-context'
+import { revokeCurrentSession } from './session'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
@@ -9,7 +10,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!getToken()) return
     let active = true
-
     api.me()
       .then(current => {
         if (!active) return
@@ -22,10 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(null)
         setStatus('anonymous')
       })
-
-    return () => {
-      active = false
-    }
+    return () => { active = false }
   }, [])
 
   const applySession = useCallback((response: AuthResponse) => {
@@ -35,30 +32,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response.user
   }, [])
 
-  const login = useCallback(
-    (name: string, password: string) => api.login(name, password).then(applySession),
-    [applySession],
-  )
+  const login = useCallback((name: string, password: string) => api.login(name, password).then(applySession), [applySession])
 
-  const register = useCallback(
-    async (name: string, password: string) => {
-      const response = await api.register(name, password)
-      const user = applySession(response)
-      return { user, recoveryCodes: response.recovery_codes }
-    },
-    [applySession],
-  )
+  const register = useCallback(async (name: string, password: string) => {
+    const response = await api.register(name, password)
+    const user = applySession(response)
+    return { user, recoveryCodes: response.recovery_codes }
+  }, [applySession])
 
   const logout = useCallback(() => {
-    setToken(null)
     setUser(null)
     setStatus('anonymous')
+    void revokeCurrentSession()
   }, [])
 
-  const value = useMemo<AuthContextValue>(
-    () => ({ user, status, login, register, logout }),
-    [user, status, login, register, logout],
-  )
-
+  const value = useMemo<AuthContextValue>(() => ({ user, status, login, register, logout }), [user, status, login, register, logout])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

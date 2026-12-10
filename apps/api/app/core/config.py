@@ -1,5 +1,7 @@
 from functools import lru_cache
+import secrets
 
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,7 +9,10 @@ class Settings(BaseSettings):
     app_name: str = "LifeOS API"
     api_prefix: str = "/api"
     database_url: str = "sqlite:///./app.db"
-    secret_key: str = "dev-secret-change-me"
+    # Each development instance gets an unpredictable secret unless one is configured.
+    # Production must set LIFEOS_SECRET_KEY explicitly so it remains stable across restarts.
+    secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(48), min_length=32)
+    environment: str = "development"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60 * 24
     upload_dir: str = "uploads"
@@ -32,6 +37,12 @@ class Settings(BaseSettings):
     ]
 
     model_config = SettingsConfigDict(env_prefix="LIFEOS_", env_file=".env", extra="ignore")
+
+    @model_validator(mode="after")
+    def require_production_secret(self):
+        if self.environment.lower() in {"production", "prod"} and not __import__("os").environ.get("LIFEOS_SECRET_KEY"):
+            raise ValueError("LIFEOS_SECRET_KEY must be configured in production")
+        return self
 
 
 @lru_cache
